@@ -1,0 +1,21 @@
+name: proof launchd busy restart
+on: { push: { branches: ['proof/launchd-busy-restart'] } }
+permissions: { contents: read }
+jobs:
+  p:
+    strategy: { fail-fast: false, matrix: { os: [macos-15, macos-26] } }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - id: pm
+        uses: ./.github/actions/setup-pm
+        with: { extras: '["dev"]' }
+      - shell: bash
+        env: { PY: "${{ steps.pm.outputs.python-path }}" }
+        run: |
+          T="tests/hermes_cli/test_launchd_restart_refresh.py tests/hermes_cli/test_gateway_launchd_runtime.py"
+          for i in 1 2 3; do echo "LEG fix $i"; "$PY" -m pytest -q -rA -m macos -p no:cacheprovider $T || echo "RED fix $i"; done
+          git checkout -q origin/main -- hermes_cli/gateway_launchd.py hermes_cli/gateway_launchd_runtime.py
+          echo "LEG main"; "$PY" -m pytest -q -rA -m macos -p no:cacheprovider $T || echo "RED main (expected)"
