@@ -182,7 +182,7 @@ export function CanonicalGroupMemberEditor({ binding, onClose, onSaved, returnFo
       {roomBusy && <p className="text-xs text-(--ui-text-secondary)" role="status">{group.memberEditBusy}</p>}
       <SearchField aria-label={group.searchToAdd} containerClassName="w-full" inputClassName="w-full"
         onChange={setQuery} placeholder={group.searchToAddPlaceholder} value={query} />
-      <div className="grid max-h-[min(18rem,42dvh)] gap-0.5 overflow-y-auto overscroll-contain">
+      <div className="dt-portal-scrollbar grid max-h-[min(18rem,42dvh)] gap-0.5 overflow-y-auto overscroll-contain">
         {visible.map(({ conflict, label, member, unavailable: gone }) => {
           const checked = !conflict && selected.has(member.member_id)
           const remote = member.target?.kind === 'peer'

@@ -382,7 +382,7 @@ export function GroupMemberPicker({ group, members, open, onClose }: GroupMember
           <DialogTitle>{b.group.manageMembers}</DialogTitle>
           <DialogDescription>{b.group.manageMembersDesc(GROUP_CHAT_MAX_MEMBERS, group)}</DialogDescription>
         </DialogHeader>
-        <div className="grid max-h-80 gap-0.5 overflow-y-auto" data-testid="group-member-picker">
+        <div className="dt-portal-scrollbar grid max-h-80 gap-0.5 overflow-y-auto" data-testid="group-member-picker">
           {roster.map(bot => {
             const key = botRosterKey(bot)
             const checked = selected.has(key)

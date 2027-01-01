@@ -258,7 +258,7 @@ export function CanonicalGroupToolPanel({ active, binding, canControlSubagents, 
   }
   const groupCost = aggregateCost(members, observations, labels)
 
-  return <section aria-labelledby={`canonical-group-tab-${active}`} className="min-h-0 flex-1 overflow-y-auto px-4 py-4" id="canonical-group-view-panel" role="tabpanel" tabIndex={0}>
+  return <section aria-labelledby={`canonical-group-tab-${active}`} className="dt-portal-scrollbar min-h-0 flex-1 overflow-y-auto px-4 py-4" id="canonical-group-view-panel" role="tabpanel" tabIndex={0}>
     <div className="mx-auto grid w-full max-w-[var(--portal-conversation-column,48rem)] gap-3">
       <h2 className="text-sm font-semibold text-foreground">{heading}</h2>
       {active === 'agents' && <ul className="grid gap-2" data-group-agent-directory="">
@@ -397,7 +397,7 @@ export function CanonicalGroupNicklist({ connectionId, labels, members = [], sta
       <h2 className="text-xs font-semibold text-foreground">{labels.members}</h2>
       <span className="rounded-full bg-(--ui-bg-quaternary) px-2 py-0.5 text-[0.6875rem] tabular-nums text-(--ui-text-secondary)">{members.length}</span>
     </header>
-    <ul className="min-h-0 flex-1 space-y-1 overflow-y-auto p-2">
+    <ul className="dt-portal-scrollbar min-h-0 flex-1 space-y-1 overflow-y-auto p-2">
       {members.map(member => {
         const status = statuses.get(member.member_id) ?? { kind: 'idle' as const }
         const phase = status.kind === 'working' ? 'working' : status.kind === 'queued' ? 'queued' : status.kind === 'unavailable' ? 'unavailable' : 'idle'

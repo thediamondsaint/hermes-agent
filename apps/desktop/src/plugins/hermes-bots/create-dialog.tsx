@@ -1845,7 +1845,7 @@ export function CreateGroupChatDialog({ open, roster, onClose, onCreated, seed }
           <span aria-live="polite" className="shrink-0 text-xs text-(--ui-text-secondary) tabular-nums">{selected.length} / {GROUP_CHAT_MAX_MEMBERS}</span>
         </div>
         <GroupPickedRow allMeta={allMeta} onRemove={bot => select(bot, false)} portal={portal} selected={selected} />
-        <div className="max-h-64 min-h-0 overflow-y-auto overscroll-contain">
+        <div className="dt-portal-scrollbar max-h-64 min-h-0 overflow-y-auto overscroll-contain" data-testid="group-chat-roster-picker">
           <div className="grid gap-0.5 pr-2">
             {visible.length ? (
               visible.map(bot => {

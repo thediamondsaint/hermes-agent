@@ -59,6 +59,9 @@ test('Desktop group chat creates a room and routes a member turn', async () => {
     ).toBe(true)
     await page.getByRole('button', { name: 'New group chat', exact: true }).click()
     const dialog = page.getByRole('dialog', { name: /new group chat/i })
+    const rosterPicker = dialog.getByTestId('group-chat-roster-picker')
+    await expect(rosterPicker).toHaveClass(/dt-portal-scrollbar/)
+    await expect(rosterPicker).toHaveCSS('overflow-y', 'auto')
     await expect.poll(
       () => wire.responses.find(frame => Array.isArray(frame.result?.seatable_profiles))?.result.seatable_profiles ?? null,
       {
@@ -90,7 +93,66 @@ test('Desktop group chat creates a room and routes a member turn', async () => {
     await expect(toolbar.getByRole('tab', { name: 'Usage', exact: true })).toBeVisible()
     const nicklist = page.locator('[data-group-nicklist]')
     await expect(nicklist).toBeVisible()
+    await expect(nicklist.locator('ul')).toHaveClass(/dt-portal-scrollbar/)
     await expect(nicklist.locator('li')).toHaveCount(2)
+    const transcript = page.locator('[data-room-transcript]')
+    await expect(transcript).toHaveClass(/dt-portal-scrollbar/)
+
+    await page.getByRole('button', { name: 'Group appearance' }).click()
+    const appearance = page.getByRole('dialog', { name: 'Group appearance' })
+    await expect(appearance).toBeVisible()
+    const appearanceStyle = await appearance.evaluate(node => {
+      const style = getComputedStyle(node)
+      const rect = node.getBoundingClientRect()
+      const overlay = window.document.querySelector('[data-slot="dialog-overlay"]')
+      const alpha = style.backgroundColor.match(/^rgba\([^)]*,\s*([\d.]+)\)$/)?.[1]
+        ?? style.backgroundColor.match(/\/\s*([\d.]+)\s*\)$/)?.[1]
+      return {
+        background: style.backgroundColor,
+        backgroundAlpha: alpha === undefined ? 1 : Number(alpha),
+        overlayBackdropFilter: overlay ? getComputedStyle(overlay).backdropFilter : 'missing',
+        left: rect.left,
+        top: rect.top,
+        right: rect.right,
+        bottom: rect.bottom,
+        width: window.innerWidth,
+        height: window.innerHeight
+      }
+    })
+    expect(appearanceStyle.backgroundAlpha, 'the dialog must use an opaque theme surface').toBe(1)
+    expect(appearanceStyle.overlayBackdropFilter, 'the modal scrim should not blur the room').toBe('none')
+    expect(appearanceStyle.left).toBeGreaterThanOrEqual(0)
+    expect(appearanceStyle.top).toBeGreaterThanOrEqual(0)
+    expect(appearanceStyle.right).toBeLessThanOrEqual(appearanceStyle.width)
+    expect(appearanceStyle.bottom).toBeLessThanOrEqual(appearanceStyle.height)
+    await appearance.getByRole('combobox', { name: 'Background effect' }).click()
+    const effectMenu = page.locator('[data-slot="select-content"]')
+    await expect(effectMenu).toBeVisible()
+    const effectMenuStyle = await effectMenu.evaluate(node => {
+      const values = getComputedStyle(node).backgroundColor.match(/[\d.]+/g)?.map(Number) ?? []
+      const [red = 255, green = 255, blue = 255, alpha = 1] = values
+      const linear = (channel: number) => {
+        const normalized = channel / 255
+
+        return normalized <= 0.04045 ? normalized / 12.92 : ((normalized + 0.055) / 1.055) ** 2.4
+      }
+
+      return {
+        alpha,
+        luminance: 0.2126 * linear(red) + 0.7152 * linear(green) + 0.0722 * linear(blue)
+      }
+    })
+    expect(effectMenuStyle.alpha, 'the Select menu must use an opaque surface').toBe(1)
+    expect(effectMenuStyle.luminance, 'the Select menu must not flash a light/native surface').toBeLessThan(0.16)
+    if (process.env.HERMES_CAPTURE_GROUP_CHAT_UI === '1') {
+      await page.screenshot({ path: path.resolve('test-results/group-appearance-dialog.png') })
+    }
+    await page.getByRole('option', { name: 'Aurora glow' }).click()
+    await expect(transcript).toHaveAttribute('data-group-effect', 'aurora')
+    await page.keyboard.press('Escape')
+    await expect(appearance).toBeHidden()
+    await expect(page.getByRole('button', { name: 'Group appearance' })).toBeFocused()
+
     const chatTab = toolbar.getByRole('tab', { name: 'Chat', exact: true })
     await chatTab.focus()
     await page.keyboard.press('ArrowRight')

@@ -26,6 +26,8 @@ saved roster and history.
 
 One classifier, `groupExecutionMode`, reads `groups.capabilities`. The gateway (`gateway/session_group_controls.py`) answers directly or through the server used by remote connections (`tui_gateway/methods_groups.py`); a standalone server may instead own its own group chats.
 
+See the [Group Chat readiness audit](group-chat-readiness-audit.md) for verified coverage and release boundaries. Human invitations and owner-governed cross-owner controls are design-only in the [cross-owner collaboration groundwork](group-chat-cross-owner-design.md).
+
 - **Gateway group chats:** an answer with `driver: true`, from either surface. Both run their own group chat driver, so these group chats keep working while Desktop is closed. An answer without a running driver is unavailable (below), but a group chat Desktop has already bound (opened from the gateway list, or earlier in this session) still opens and says its group driver is unavailable.
 - **Classic group chats through the migration gate:** only a server that reports no group chat driver and owns no group chats (`driver: false`, `persistent_process: false`), as on `main`. Desktop runs those group chats itself; no other capability answer makes the gate fall back to it. A group chat already routed to a Desktop-driven workspace does not enter this gate.
 - Anything else is unavailable, and the gate says why and offers **Retry**: a server without the group surface (`-32601`) or with an answer Desktop can't read is too old for group chats (update Hermes on that computer and reconnect); an answer whose driver isn't running asks to restart or update Hermes there; a transport error, or a socket that isn't open, could not reach the gateway.

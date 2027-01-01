@@ -941,7 +941,7 @@ function CanonicalRoomView({ binding: initialBinding, visible, onBack, onReplace
           notice={notice ? labels[notice] : ''} onJournalReload={() => setJournalAttempt(value => value + 1)} onRefresh={() => void refresh().catch(e => setReadError(readFailure(e)))}
           readError={readError} unavailable={Boolean(state && !driver)} />
       <div className="relative flex min-h-0 flex-1 flex-col">
-        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4" data-group-background={appearance.background} data-group-effect={appearance.effect} data-room-transcript="" id="canonical-group-view-panel" ref={scroller} role="log" style={canonicalGroupBackgroundStyle(appearance)}>
+        <div className="dt-portal-scrollbar min-h-0 flex-1 overflow-y-auto overscroll-contain px-4" data-group-background={appearance.background} data-group-effect={appearance.effect} data-room-transcript="" id="canonical-group-view-panel" ref={scroller} role="log" style={canonicalGroupBackgroundStyle(appearance)}>
           {/* Anchored to the composer like a chat thread: a short room sits at the bottom, not the top. */}
           <div className="mx-auto flex min-h-full w-full max-w-[var(--portal-conversation-column,48rem)] flex-col justify-end gap-1.5 py-5" data-room-transcript-column="">
             <CanonicalGroupHistory avatarFor={avatarFor} binding={binding} disabled={!visible} downloads={offersGroupMethod(methods, 'groups.attachment.download')} events={events} members={members} onReply={replyTo} pause={{ busy, maxContinues: driver?.max_continues, onContinue: continueDiscussion, onStop: stop, stopping }}

@@ -1,3 +1,4 @@
+import { Button, Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger, Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@hermes/plugin-sdk'
 import { useId, useState } from 'react'
 
 import {
@@ -53,19 +54,18 @@ export function CanonicalGroupThemeControl({ appearance, members, onChange }: {
     update({ agentStyles })
   }
 
-  return <div className="relative shrink-0">
-    <button aria-controls={panelId} aria-expanded={open} aria-label="Group appearance" className="inline-flex min-h-9 items-center gap-1.5 rounded-md border border-(--ui-stroke-tertiary) px-2.5 text-xs font-medium text-(--ui-text-secondary) transition-colors hover:bg-(--chrome-action-hover) hover:text-foreground focus-visible:outline-2 focus-visible:outline-(--accent)" onClick={() => setOpen(value => !value)} type="button">
-      <span aria-hidden="true" className="size-2.5 rounded-full ring-1 ring-white/30" style={canonicalGroupBackgroundStyle(appearance)} />
-      Theme
-    </button>
-    {open && <section aria-label="Group appearance settings" className="absolute right-0 top-[calc(100%+0.5rem)] z-30 grid w-[min(22rem,calc(100vw-2rem))] gap-4 rounded-xl border border-(--ui-stroke-secondary) bg-(--ui-bg-secondary) p-4 text-foreground shadow-2xl" id={panelId} onKeyDown={event => { if (event.key === 'Escape') {setOpen(false)} }} role="dialog">
-      <header className="flex items-center justify-between gap-3">
-        <div>
-          <h2 className="text-sm font-semibold">Group appearance</h2>
-          <p className="mt-0.5 text-xs text-(--ui-text-tertiary)">Customize this room without changing other chats.</p>
-        </div>
-        <button aria-label="Close group appearance" className="rounded-md px-2 py-1 text-xs text-(--ui-text-secondary) hover:bg-(--chrome-action-hover)" onClick={() => setOpen(false)} type="button">Close</button>
-      </header>
+  return <Dialog onOpenChange={setOpen} open={open}>
+    <DialogTrigger asChild>
+      <Button aria-label="Group appearance" className="inline-flex min-h-9 shrink-0 items-center gap-1.5 border border-(--ui-stroke-tertiary) px-2.5 text-xs font-medium text-(--ui-text-secondary) transition-colors hover:bg-(--chrome-action-hover) hover:text-foreground focus-visible:outline-2 focus-visible:outline-(--accent)" size="sm" variant="outline">
+        <span aria-hidden="true" className="size-2.5 rounded-full ring-1 ring-white/30" style={canonicalGroupBackgroundStyle(appearance)} />
+        Theme
+      </Button>
+    </DialogTrigger>
+    <DialogContent blurBackdrop={false} bodyClassName="dt-portal-scrollbar gap-4" className="max-w-lg" id={panelId}>
+      <DialogHeader className="pr-8 text-left">
+        <DialogTitle>Group appearance</DialogTitle>
+        <DialogDescription>Customize this room without changing other chats.</DialogDescription>
+      </DialogHeader>
 
       <fieldset className="grid gap-2">
         <legend className="text-xs font-semibold text-(--ui-text-secondary)">Chat background</legend>
@@ -83,29 +83,44 @@ export function CanonicalGroupThemeControl({ appearance, members, onChange }: {
 
       <label className="grid gap-1.5 text-xs font-semibold text-(--ui-text-secondary)">
         Background effect
-        <select aria-label="Background effect" className="rounded-lg border border-(--ui-stroke-tertiary) bg-(--ui-bg-primary) px-2.5 py-2 font-normal text-foreground" onChange={event => update({ effect: event.target.value as CanonicalGroupEffect })} value={appearance.effect}>
-          {EFFECTS.map(effect => <option key={effect.id} value={effect.id}>{effect.label}</option>)}
-        </select>
+        <Select onValueChange={value => update({ effect: value as CanonicalGroupEffect })} value={appearance.effect}>
+          <SelectTrigger aria-label="Background effect" className="w-full font-normal">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {EFFECTS.map(effect => <SelectItem key={effect.id} value={effect.id}>{effect.label}</SelectItem>)}
+          </SelectContent>
+        </Select>
       </label>
 
       <fieldset className="grid gap-2">
         <legend className="text-xs font-semibold text-(--ui-text-secondary)">Agent colors and message styles</legend>
-        <div className="max-h-48 space-y-2 overflow-y-auto pr-1">
+        <div className="dt-portal-scrollbar max-h-[min(18rem,40dvh)] space-y-2 overflow-y-auto overscroll-contain pr-1" data-testid="group-appearance-list">
           {members.map(member => {
             const memberId = member.member_id
             const name = member.display_name || member.handle || member.member_id
 
             return <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1 rounded-lg border border-(--ui-stroke-tertiary) p-2" key={memberId}>
               <span className="truncate text-xs font-medium" title={name}>{name}</span>
-              <select aria-label={`Color for ${name}`} className="max-w-28 rounded-md border border-(--ui-stroke-tertiary) bg-(--ui-bg-primary) px-2 py-1 text-xs text-foreground" onChange={event => setAgentColor(memberId, event.target.value)} value={appearance.agentColors[memberId] ?? 'auto'}>
-                <option value="auto">Auto</option>
-                {Object.entries(CANONICAL_GROUP_ACCENTS).map(([id, color]) => <option key={id} value={id}>{id[0].toUpperCase() + id.slice(1)}</option>)}
-              </select>
+              <Select onValueChange={value => setAgentColor(memberId, value)} value={appearance.agentColors[memberId] ?? 'auto'}>
+                <SelectTrigger aria-label={`Color for ${name}`} className="max-w-28 text-xs">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="auto">Auto</SelectItem>
+                  {Object.keys(CANONICAL_GROUP_ACCENTS).map(id => <SelectItem key={id} value={id}>{id[0].toUpperCase() + id.slice(1)}</SelectItem>)}
+                </SelectContent>
+              </Select>
               <label className="col-span-2 grid grid-cols-[auto_minmax(0,1fr)] items-center gap-2 text-[0.6875rem] text-(--ui-text-tertiary)">
                 Message style
-                <select aria-label={`Message style for ${name}`} className="rounded-md border border-(--ui-stroke-tertiary) bg-(--ui-bg-primary) px-2 py-1 text-xs text-foreground" onChange={event => setAgentStyle(memberId, event.target.value)} value={appearance.agentStyles[memberId] ?? 'stripe'}>
-                  {STYLES.map(style => <option key={style.id} value={style.id}>{style.label}</option>)}
-                </select>
+                <Select onValueChange={value => setAgentStyle(memberId, value)} value={appearance.agentStyles[memberId] ?? 'stripe'}>
+                  <SelectTrigger aria-label={`Message style for ${name}`} className="text-xs">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {STYLES.map(style => <SelectItem key={style.id} value={style.id}>{style.label}</SelectItem>)}
+                  </SelectContent>
+                </Select>
               </label>
             </div>
           })}
@@ -116,6 +131,6 @@ export function CanonicalGroupThemeControl({ appearance, members, onChange }: {
       <footer className="flex justify-end border-t border-(--ui-stroke-tertiary) pt-3">
         <button className="rounded-md px-2.5 py-1.5 text-xs text-(--ui-text-secondary) hover:bg-(--chrome-action-hover) hover:text-foreground" onClick={() => onChange({ ...defaultCanonicalGroupTheme, agentColors: {}, agentStyles: {} })} type="button">Reset room appearance</button>
       </footer>
-    </section>}
-  </div>
+    </DialogContent>
+  </Dialog>
 }

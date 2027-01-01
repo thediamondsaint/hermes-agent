@@ -490,6 +490,9 @@ export function createGroupGateway(options: GatewayOptions = {}): ScriptedGatewa
 export async function pluginSdkMock(host: Record<string, unknown>) {
   const nanostores = await import('nanostores')
   const { Textarea } = await import('@/components/ui/textarea')
+  const { Button } = await import('@/components/ui/button')
+  const { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } = await import('@/components/ui/dialog')
+  const { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } = await import('@/components/ui/select')
   const { cn } = await import('@/lib/utils')
   const { randomUuid } = await import('@hermes/shared')
   const { LruCache } = await import('@/lib/lru-cache')
@@ -507,6 +510,19 @@ export async function pluginSdkMock(host: Record<string, unknown>) {
   const { PortalDictationStrip } = await import('@/app/chat/composer/portal/portal-dictation-strip')
 
   return {
+    Button,
+    Dialog,
+    DialogContent,
+    DialogDescription,
+    DialogFooter,
+    DialogHeader,
+    DialogTitle,
+    DialogTrigger,
+    Select,
+    SelectContent,
+    SelectItem,
+    SelectTrigger,
+    SelectValue,
     Textarea,
     haptic: () => undefined,
     isEditableTarget: combo.isEditableTarget,

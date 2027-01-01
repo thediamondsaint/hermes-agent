@@ -588,7 +588,7 @@ export function GroupChatWorkspace(props: GroupChatWorkspaceProps) {
   if (binding && (!owner || (binding.connectionId === owner.connectionId && binding.profile === owner.profile && binding.roomId === owner.roomId))) {
     return <div className="flex h-full min-h-0 flex-col">
       {canonicalGroupKeyRoute(props.group, props.origin ?? 'name') === null && !!record?.log?.length &&
-        <details className="max-h-64 shrink-0 overflow-y-auto p-3">
+        <details className="dt-portal-scrollbar max-h-64 shrink-0 overflow-y-auto p-3">
           <summary className="cursor-pointer text-xs">{b.canonical.earlierMessages}</summary>
           <GateEarlierMessages labels={b.canonical} room={record} />
         </details>}

@@ -277,7 +277,7 @@ export function GroupMentionInput({ handleFor, members, onChange, onSubmitDraft,
   return (
     <div className="relative min-w-0 flex-1">
       {open ? (
-        <div className="absolute bottom-full left-0 z-50 mb-1 max-h-48 w-64 overflow-y-auto rounded-md border border-(--ui-stroke-secondary) bg-(--ui-bg-elevated) py-1 shadow-lg" data-room-mention-popover="">
+        <div className="dt-portal-scrollbar absolute bottom-full left-0 z-50 mb-1 max-h-48 w-64 overflow-y-auto rounded-md border border-(--ui-stroke-secondary) bg-(--ui-bg-elevated) py-1 shadow-lg" data-room-mention-popover="">
           {options.map((option, index) => (
             <RowButton
               className={cn(
@@ -306,7 +306,7 @@ export function GroupMentionInput({ handleFor, members, onChange, onSubmitDraft,
         // (#95300), then scroll internally before the composer takes over
         // the room — same field-sizing idiom as the Kanban drawer.
         className={cn(
-          'field-sizing-content max-h-[min(50vh,24rem)] min-h-9 resize-none overflow-y-auto',
+          'dt-portal-scrollbar field-sizing-content max-h-[min(50vh,24rem)] min-h-9 resize-none overflow-y-auto',
           inputProps.className
         )}
         onBlur={() => setToken(null)}
