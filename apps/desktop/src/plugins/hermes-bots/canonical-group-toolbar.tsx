@@ -158,17 +158,20 @@ function aggregateCost(members: CanonicalRoomMember[], observations: Record<stri
 }
 
 /** Alternate room views share the same exact member/profile route as the transcript. */
-export function CanonicalGroupToolPanel({ active, binding, canControlSubagents, connectionId, labels, members, statuses }: {
+export function CanonicalGroupToolPanel({ active, binding, canControlSubagents, canDispatch, connectionId, labels, members, onDispatch, statuses }: {
   active: Exclude<CanonicalGroupView, 'chat'>
   binding: CanonicalGroupBinding
   canControlSubagents: boolean
+  canDispatch: boolean
   connectionId: string
   labels: CanonicalGroupMessages
   members: CanonicalRoomMember[]
+  onDispatch: (memberId: string, goal: string) => void
   statuses: ReadonlyMap<string, MemberStatus>
 }) {
   const [observations, setObservations] = useState<Record<string, MemberObservation>>({})
   const [drafts, setDrafts] = useState<Record<string, string>>({})
+  const [goals, setGoals] = useState<Record<string, string>>({})
   const [pending, setPending] = useState<Record<string, boolean>>({})
   const [controlError, setControlError] = useState('')
   useEffect(() => {
@@ -278,6 +281,8 @@ export function CanonicalGroupToolPanel({ active, binding, canControlSubagents, 
             const observation = observations[member.member_id]
             const usage = observation?.usage
             const children = observation?.subagents ?? []
+            const name = member.display_name || member.handle || member.member_id
+            const goal = goals[member.member_id] ?? ''
 
             return <li className="grid gap-2 border-b border-(--ui-stroke-tertiary) py-3 last:border-0" key={member.member_id}>
               <header className="flex min-w-0 items-center gap-2">
@@ -290,6 +295,16 @@ export function CanonicalGroupToolPanel({ active, binding, canControlSubagents, 
               {observation?.supported && !observation.session_exists && <p className="text-xs text-(--ui-text-tertiary)">{labels.noGroupSession}</p>}
               {active === 'subagents' && observation?.supported && observation.session_exists && children.length === 0 &&
                 <p className="text-xs text-(--ui-text-tertiary)">{labels.noSubagents}</p>}
+              {active === 'subagents' && canDispatch && observation?.supported && observation.session_exists && <div className="grid gap-1.5" data-group-dispatch="">
+                <div className="flex flex-col gap-2 sm:flex-row">
+                  <input aria-label={`${labels.taskGoal} — ${name}`} className="min-w-0 flex-1 rounded-md border border-(--ui-stroke-tertiary) bg-(--ui-bg-primary) px-2 py-1.5 text-xs text-foreground" onChange={event => setGoals(current => ({ ...current, [member.member_id]: event.target.value }))} placeholder={labels.taskGoal} value={goal} />
+                  <button aria-label={`${labels.dispatchTask} — ${name}`} className="rounded-md bg-(--accent) px-3 py-1.5 text-xs font-medium text-white disabled:opacity-50" disabled={!goal.trim()} onClick={() => {
+                    onDispatch(member.member_id, goal)
+                    setGoals(current => ({ ...current, [member.member_id]: '' }))
+                  }} type="button">{labels.dispatchTask}</button>
+                </div>
+                <p className="text-[0.6875rem] text-(--ui-text-tertiary)">{labels.dispatchHint}</p>
+              </div>}
               {active === 'subagents' && children.map(child => {
                 const key = `${member.member_id}:${child.subagent_id}`
                 const busy = !!pending[key]

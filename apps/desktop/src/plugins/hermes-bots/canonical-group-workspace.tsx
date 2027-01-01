@@ -24,6 +24,7 @@ import { focusComposerEnd, GroupMentionInput } from './group-chat-parts'
 import { RoomBotAvatar } from './group-room-avatar'
 import type { MemberStatus } from './group-room-status'
 import { fill, ROOM_COMPOSER_INPUT_CLASS, RoomComposer, RoomReplyChip } from './group-room-ui'
+import { dispatchDirective } from './group-task-dispatch'
 import { useRoomComposerClaim } from './room-composer-claim'
 import { useRoomEscapeStop } from './room-escape-stop'
 import { retainRouteSocket } from './route-lease'
@@ -249,6 +250,8 @@ function CanonicalRoomView({ binding: initialBinding, visible, onBack, onReplace
   const methods = useGroupMethods(binding, visible)
   const canObserveMembers = methods?.has('groups.member.observe') === true
   const canControlSubagents = methods?.has('groups.subagent.control') === true
+  // A dispatch is a room message, so it needs the room's own send capability, nothing more.
+  const canDispatchTasks = methods?.has('groups.send') === true
   const [activeView, setActiveView] = useState<CanonicalGroupView>('chat')
   const currentView = canObserveMembers || activeView === 'chat' || activeView === 'agents' ? activeView : 'chat'
   useEffect(() => {
@@ -315,7 +318,7 @@ function CanonicalRoomView({ binding: initialBinding, visible, onBack, onReplace
       startRename.current?.()
     }
   }, [busy, fresh, labels, menuAction, methods, pendingAction, roomKey, state, visible])
-  const scroller = useStickToBottom()
+  const { jumpToLatest, pinned: followingLatest, ref: scroller } = useStickToBottom()
   // An intent handed back for editing (nothing of it admitted): the next Send replaces it.
   const editing = useRef<string | null>(null)
   // A delivered intent whose journal cleanup failed: retired before the next Send may prepare.
@@ -637,9 +640,13 @@ function CanonicalRoomView({ binding: initialBinding, visible, onBack, onReplace
     }
   }
 
-  const sendIntent = async (run: SendRun) => {
+  const sendIntent = async (run: SendRun, override?: Words) => {
     await retireDeliveredIntent()
-    const typed = { text: draft, attachments, thread_id: reply?.thread ?? draftThread.current }
+    // A dispatched task rides the same pipeline as the composer, but carries its own words and leaves
+    // the reader's draft alone (it is a room message from the room, not what they were typing).
+    const typed = override
+      ? { ...override, thread_id: draftThread.current }
+      : { text: draft, attachments, thread_id: reply?.thread ?? draftThread.current }
     const replacing = editing.current
     const exact = pending ?? (replacing ? await replaceCanonicalGroupSend(binding, replacing, typed) : await prepareCanonicalGroupSend(binding, typed))
     editing.current = null
@@ -654,14 +661,18 @@ function CanonicalRoomView({ binding: initialBinding, visible, onBack, onReplace
     }
 
     // Another window won the room's slot: send its intent first, keep this window's words.
-    if (!pending && !sameGroupPayload(exact.params.payload, draft, attachments, reply?.thread)) {
+    if (!pending && !override && !sameGroupPayload(exact.params.payload, draft, attachments, reply?.thread)) {
       heldDraft.current = holdDraft(heldDraft.current, { ...typed, reply })
     }
 
     const words = { text: String(exact.params.payload.text ?? ''), attachments: (exact.params.payload.attachments as Attachment[] | undefined) ?? [] }
+
     setPending(exact)
-    setDraft(words.text)
-    setAttachments(words.attachments)
+
+    if (!override) {
+      setDraft(words.text)
+      setAttachments(words.attachments)
+    }
     // Save before waiting; Stop can still hold this intent back.
     await peerRenewalBeforeSend(exact.binding, state, methods)
 
@@ -709,6 +720,26 @@ function CanonicalRoomView({ binding: initialBinding, visible, onBack, onReplace
     const run: SendRun = { stopped: false, posted: false, settled: new Promise<boolean>(resolve => { settle = resolve }) }
     sending.current = run
     void mutate(() => sendIntent(run).finally(() => {
+      if (sending.current === run) {sending.current = null}
+      settle(run.posted)
+    }))
+  }
+
+  // Fire a task at one member's subagents: the room asks that member to run the goal as a delegated
+  // child, so the spawn stays the member's own call and its child lands in the Subagents view.
+  const dispatchTask = (memberId: string, goal: string) => {
+    const member = members.find(row => row.member_id === memberId)
+    const text = dispatchDirective(member?.handle ?? memberId, goal)
+
+    if (!text || !restored || busyRef.current || stopPending.current || !state?.driver_status) {return}
+
+    stopIntent.current = null
+    setSendHint('')
+    setNotice('')
+    let settle!: (mayHavePosted: boolean) => void
+    const run: SendRun = { stopped: false, posted: false, settled: new Promise<boolean>(resolve => { settle = resolve }) }
+    sending.current = run
+    void mutate(() => sendIntent(run, { text, attachments: [] }).finally(() => {
       if (sending.current === run) {sending.current = null}
       settle(run.posted)
     }))
@@ -905,6 +936,7 @@ function CanonicalRoomView({ binding: initialBinding, visible, onBack, onReplace
         <CanonicalGroupNotices error={error} journalError={journalError} labels={labels}
           notice={notice ? labels[notice] : ''} onJournalReload={() => setJournalAttempt(value => value + 1)} onRefresh={() => void refresh().catch(e => setReadError(readFailure(e)))}
           readError={readError} unavailable={Boolean(state && !driver)} />
+      <div className="relative flex min-h-0 flex-1 flex-col">
         <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4" data-room-transcript="" id="canonical-group-view-panel" ref={scroller} role="log">
           {/* Anchored to the composer like a chat thread: a short room sits at the bottom, not the top. */}
           <div className="mx-auto flex min-h-full w-full max-w-[var(--portal-conversation-column,48rem)] flex-col justify-end gap-1.5 py-5" data-room-transcript-column="">
@@ -929,6 +961,11 @@ function CanonicalRoomView({ binding: initialBinding, visible, onBack, onReplace
             </div>}
           </div>
         </div>
+        {!followingLatest && <button aria-label={labels.jumpToLatest} className="absolute bottom-3 left-1/2 z-10 flex -translate-x-1/2 items-center gap-1.5 rounded-full border border-(--ui-stroke-tertiary) bg-(--ui-bg-secondary) px-3 py-1.5 text-xs font-medium text-foreground shadow-lg hover:bg-(--chrome-action-hover)" data-room-jump-to-latest="" onClick={jumpToLatest} type="button">
+          <svg aria-hidden="true" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24"><path d="M12 5v14m0 0-6-6m6 6 6-6" strokeLinecap="round" strokeLinejoin="round" /></svg>
+          {labels.jumpToLatest}
+        </button>}
+      </div>
         {restoredPending && <p className="mx-auto w-full max-w-[var(--portal-conversation-column,48rem)] px-4 pb-1 text-[0.6875rem] text-(--ui-text-tertiary)" role="status">{labels.restoredPendingSend}</p>}
         {sendHint && <p aria-live="polite" className="mx-auto w-full max-w-[var(--portal-conversation-column,48rem)] px-4 pb-1 text-xs text-(--ui-text-secondary)">{sendHint}</p>}
         <div className="px-4">
@@ -947,7 +984,7 @@ function CanonicalRoomView({ binding: initialBinding, visible, onBack, onReplace
               members={mentionMembers} onChange={setDraft} onSubmitDraft={send} placeholder={labels.composerPlaceholder} ref={composerInput} value={draft} />
           </RoomComposer>
         </div>
-      </> : <CanonicalGroupToolPanel active={currentView} binding={binding} canControlSubagents={canControlSubagents} connectionId={binding.connectionId} labels={labels} members={members} statuses={statuses} />}
+      </> : <CanonicalGroupToolPanel active={currentView} binding={binding} canControlSubagents={canControlSubagents} canDispatch={canDispatchTasks} connectionId={binding.connectionId} labels={labels} members={members} onDispatch={dispatchTask} statuses={statuses} />}
     </div>
     <CanonicalGroupNicklist connectionId={binding.connectionId} labels={labels} members={state?.room.members} statuses={statuses} />
     {state?.room && <CanonicalGroupRoomSettingsDialog autoRouting={!!driver?.routing_modes?.includes('auto')} binding={binding} context={state.context} members={state.room.members} onClose={() => setSettingsOpen(false)} onSaved={refreshAfterChange} open={settingsOpen} />}

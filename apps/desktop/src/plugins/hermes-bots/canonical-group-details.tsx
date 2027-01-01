@@ -1,5 +1,5 @@
 import { atom, Button } from '@hermes/plugin-sdk'
-import { type ReactNode, useLayoutEffect, useRef } from 'react'
+import { type ReactNode, useCallback, useLayoutEffect, useRef, useState } from 'react'
 
 import { canonicalApprovalPreview } from './canonical-group-approval'
 import { type GroupMethods, offersGroupMethod, offersGroupSafetyMethod } from './canonical-group-capabilities'
@@ -51,41 +51,126 @@ export function holdCanonicalRoomLive(binding: CanonicalGroupRoute & { roomId: s
 }
 
 /** Keep a log scrolled to its newest entry unless the reader scrolled up. Follows the content's size, so
- *  rows that add no log event (approval cards, late image previews) stay in view too. */
+ *  rows that add no log event (approval cards, late image previews) stay in view too, and re-resolves what
+ *  it watches when the panel swaps its children (a loading placeholder giving way to the transcript): a
+ *  one-shot observer kept watching the node that left the DOM, and the log never followed again.
+ *
+ *  ``pinned`` is the reader's intent, published so a workspace can offer "jump to latest" while it is off,
+ *  and ``jumpToLatest`` returns to the bottom and starts following again. */
 export function useStickToBottom() {
   const ref = useRef<HTMLDivElement>(null)
-  const pinned = useRef(true)
+  const [pinned, setPinned] = useState(true)
+  const pinnedRef = useRef(true)
 
   useLayoutEffect(() => {
     const el = ref.current
-    const content = el?.firstElementChild
 
-    if (!el || !content) {return}
+    if (!el) {return}
 
+    let lastHeight = el.scrollHeight
+    let lastViewport = el.clientHeight
     let lastTop = el.scrollTop
+    let replacedAt = 0
+    const watched = new Set<Element>()
 
-    const onScroll = () => {
-      const nearBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 48
+    const pin = (value: boolean) => {
+      if (pinnedRef.current === value) {return}
 
-      if (el.scrollTop < lastTop || nearBottom) {pinned.current = nearBottom}
+      pinnedRef.current = value
+      setPinned(value)
+    }
+
+    const atBottom = () => el.scrollHeight - el.scrollTop - el.clientHeight < 48
+
+    const follow = () => {
+      if (!pinnedRef.current) {return}
+
+      el.scrollTop = el.scrollHeight
+      // A follow is a settled baseline: it also refreshes the viewport, which the first read after
+      // mount can still see as unlaid-out.
+      lastHeight = el.scrollHeight
+      lastViewport = el.clientHeight
       lastTop = el.scrollTop
     }
 
-    const follow = () => {
-      if (pinned.current) {el.scrollTop = el.scrollHeight}
+    // Only the reader's own scroll may unpin. A streaming reply grows the content under a viewport that
+    // does not move, and a panel swap (history landing, a re-rendered transcript) resets scrollTop with
+    // nobody touching it: reading either as "the reader scrolled up" is what stranded the log. So unpin
+    // only for an upward move the content's own growth cannot explain, and never right after the log's
+    // children were replaced.
+    const onScroll = () => {
+      const grew = Math.max(0, el.scrollHeight - lastHeight)
+      const dropped = lastTop - el.scrollTop
+
+      lastHeight = el.scrollHeight
+      lastViewport = el.clientHeight
       lastTop = el.scrollTop
+
+      if (atBottom()) {pin(true)}
+      else if (dropped > grew + 1 && Date.now() - replacedAt > 500) {pin(false)}
     }
 
     const observer = new ResizeObserver(follow)
-    el.addEventListener('scroll', onScroll)
-    observer.observe(content)
-    observer.observe(el)
-    follow()
 
-    return () => { el.removeEventListener('scroll', onScroll); observer.disconnect() }
+    const watch = () => {
+      const children = [...el.children]
+
+      for (const node of watched) {
+        if (!children.includes(node)) {watched.delete(node); observer.unobserve(node)}
+      }
+
+      for (const node of children) {
+        if (!watched.has(node)) {watched.add(node); observer.observe(node)}
+      }
+
+      observer.observe(el)
+    }
+
+    const mutations = new MutationObserver(records => {
+      // A child that appears or leaves is a replacement, not the reader moving.
+      if (records.some(record => record.type === 'childList')) {replacedAt = Date.now()}
+
+      watch()
+      follow()
+    })
+
+    // The observers can miss a frame (a stream that grows between two layout passes, a scroll the
+    // browser coalesces), so a pinned log also re-checks on the next paint and snaps back the moment
+    // it is behind. It stops the instant the reader unpins, so it never fights them.
+    let frame = 0
+    const chase = () => {
+      frame = requestAnimationFrame(chase)
+
+      if (!pinnedRef.current) {return}
+
+      if (!atBottom()) {follow()}
+    }
+
+    el.addEventListener('scroll', onScroll)
+    mutations.observe(el, {childList: true})
+    watch()
+    follow()
+    frame = requestAnimationFrame(chase)
+
+    return () => {
+      cancelAnimationFrame(frame)
+      el.removeEventListener('scroll', onScroll)
+      observer.disconnect()
+      mutations.disconnect()
+    }
   }, [])
 
-  return ref
+  const jumpToLatest = useCallback(() => {
+    const el = ref.current
+
+    if (!el) {return}
+
+    pinnedRef.current = true
+    setPinned(true)
+    el.scrollTop = el.scrollHeight
+  }, [])
+
+  return {jumpToLatest, pinned, ref}
 }
 
 interface ApprovalLabels {

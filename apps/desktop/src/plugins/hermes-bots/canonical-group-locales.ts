@@ -41,6 +41,10 @@ export interface CanonicalGroupMessages extends GroupReasonMessages {
   openGroup: string
   loadingGroup: string
   loadingGroups: string
+  jumpToLatest: string
+  dispatchTask: string
+  taskGoal: string
+  dispatchHint: string
   emptyGroups: string
   driverUnavailable: string
   invalidLogCursor: string
@@ -233,6 +237,10 @@ export const CANONICAL_GROUP_LOCALES = {
     openGroup: 'Open group chat',
     loadingGroup: 'Loading group…',
     loadingGroups: 'Loading group chats…',
+    jumpToLatest: 'Jump to latest',
+    dispatchTask: 'Dispatch a task',
+    taskGoal: 'Goal for this member’s subagent',
+    dispatchHint: 'Asks this member to run the goal as a delegated subagent task.',
     emptyGroups: 'No group chats found.',
     driverUnavailable: 'This group chat isn’t available. Update or reconnect the gateway that hosts it.',
     invalidLogCursor: "Couldn't load more of this group chat's history.",
@@ -419,6 +427,10 @@ export const CANONICAL_GROUP_LOCALES = {
     openGroup: 'グループチャットを開く',
     loadingGroup: 'グループを読み込み中…',
     loadingGroups: 'グループチャットを読み込み中…',
+    jumpToLatest: '最新へ移動',
+    dispatchTask: 'タスクをディスパッチ',
+    taskGoal: 'このメンバーのサブエージェントへのゴール',
+    dispatchHint: 'このメンバーに、ゴールを委任サブエージェントのタスクとして実行するよう依頼します。',
     emptyGroups: 'グループチャットが見つかりません。',
     driverUnavailable: 'このグループチャットは利用できません。実行元のゲートウェイを更新するか、再接続してください。',
     invalidLogCursor: 'グループチャットの履歴の続きを読み込めませんでした。',
@@ -605,6 +617,10 @@ export const CANONICAL_GROUP_LOCALES = {
     openGroup: '打开群聊',
     loadingGroup: '正在加载群组…',
     loadingGroups: '正在加载群聊…',
+    jumpToLatest: '跳到最新',
+    dispatchTask: '派发任务',
+    taskGoal: '该成员子代理的目标',
+    dispatchHint: '请该成员将目标作为委派的子代理任务执行。',
     emptyGroups: '未找到群聊。',
     driverUnavailable: '此群聊暂不可用。请更新或重新连接运行它的网关。',
     invalidLogCursor: '无法继续加载此群聊的历史记录。',
@@ -791,6 +807,10 @@ export const CANONICAL_GROUP_LOCALES = {
     openGroup: '開啟群組聊天',
     loadingGroup: '正在載入群組…',
     loadingGroups: '正在載入群組聊天…',
+    jumpToLatest: '跳到最新',
+    dispatchTask: '派發任務',
+    taskGoal: '該成員子代理的目標',
+    dispatchHint: '請該成員將目標作為委派的子代理任務執行。',
     emptyGroups: '找不到群組聊天。',
     driverUnavailable: '此群組聊天目前無法使用。請更新或重新連線至執行它的閘道。',
     invalidLogCursor: '無法繼續載入此群組聊天的歷史記錄。',
@@ -977,6 +997,10 @@ export const CANONICAL_GROUP_LOCALES = {
     openGroup: 'فتح محادثة المجموعة',
     loadingGroup: 'جارٍ تحميل المجموعة…',
     loadingGroups: 'جارٍ تحميل محادثات المجموعات…',
+    jumpToLatest: 'الانتقال إلى الأحدث',
+    dispatchTask: 'إرسال مهمة',
+    taskGoal: 'هدف الوكيل الفرعي لهذا العضو',
+    dispatchHint: 'يطلب من هذا العضو تنفيذ الهدف كمهمة وكيل فرعي مفوّضة.',
     emptyGroups: 'لم يتم العثور على محادثات مجموعات.',
     driverUnavailable: 'محادثة المجموعة هذه غير متاحة. حدّث البوابة التي تستضيفها أو أعد الاتصال بها.',
     invalidLogCursor: 'تعذّر تحميل المزيد من سجل محادثة المجموعة هذه.',
@@ -1163,6 +1187,10 @@ export const CANONICAL_GROUP_LOCALES = {
     openGroup: 'Открыть групповой чат',
     loadingGroup: 'Загрузка группы…',
     loadingGroups: 'Загрузка групповых чатов…',
+    jumpToLatest: 'Перейти к последнему',
+    dispatchTask: 'Отправить задачу',
+    taskGoal: 'Цель для субагента этого участника',
+    dispatchHint: 'Просит участника выполнить цель как делегированную задачу субагента.',
     emptyGroups: 'Групповые чаты не найдены.',
     driverUnavailable:
       'Этот групповой чат недоступен. Обновите шлюз, на котором он работает, или подключитесь к нему заново.',
@@ -1352,6 +1380,10 @@ export const CANONICAL_GROUP_LOCALES = {
     openGroup: 'Ouvrir la discussion de groupe',
     loadingGroup: 'Chargement du groupe…',
     loadingGroups: 'Chargement des discussions de groupe…',
+    jumpToLatest: 'Aller au plus récent',
+    dispatchTask: 'Envoyer une tâche',
+    taskGoal: 'Objectif pour le sous-agent de ce membre',
+    dispatchHint: 'Demande à ce membre d’exécuter l’objectif comme tâche de sous-agent déléguée.',
     emptyGroups: 'Aucune discussion de groupe trouvée.',
     driverUnavailable:
       'Cette discussion de groupe est indisponible. Mettez à jour ou reconnectez la passerelle qui l’héberge.',
@@ -1540,6 +1572,10 @@ export const CANONICAL_GROUP_LOCALES = {
     openGroup: 'Gruppenchat öffnen',
     loadingGroup: 'Gruppe wird geladen…',
     loadingGroups: 'Gruppenchats werden geladen…',
+    jumpToLatest: 'Zum Neuesten springen',
+    dispatchTask: 'Aufgabe senden',
+    taskGoal: 'Ziel für den Subagenten dieses Mitglieds',
+    dispatchHint: 'Bittet dieses Mitglied, das Ziel als delegierte Subagenten-Aufgabe auszuführen.',
     emptyGroups: 'Keine Gruppenchats gefunden.',
     driverUnavailable:
       'Dieser Gruppenchat ist nicht verfügbar. Aktualisieren Sie das Gateway, auf dem er läuft, oder verbinden Sie es neu.',
@@ -1729,6 +1765,10 @@ export const CANONICAL_GROUP_LOCALES = {
     openGroup: 'Abrir chat de grupo',
     loadingGroup: 'Cargando grupo…',
     loadingGroups: 'Cargando chats de grupo…',
+    jumpToLatest: 'Ir al más reciente',
+    dispatchTask: 'Enviar una tarea',
+    taskGoal: 'Objetivo para el subagente de este miembro',
+    dispatchHint: 'Pide a este miembro que ejecute el objetivo como tarea de subagente delegada.',
     emptyGroups: 'No se encontraron chats de grupo.',
     driverUnavailable:
       'Este chat de grupo no está disponible. Actualiza o vuelve a conectar la pasarela que lo aloja.',
