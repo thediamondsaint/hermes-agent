@@ -11,7 +11,7 @@ jobs:
         with: { fetch-depth: 0 }
       - id: pm
         uses: ./.github/actions/setup-pm
-        with: { extras: '["dev"]' }
+        with: { extras: '["all"]', test-environment: 'true', packages: 'ripgrep' }
       - shell: bash
         env: { PY: "${{ steps.pm.outputs.python-path }}" }
         run: |
