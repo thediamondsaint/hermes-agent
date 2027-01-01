@@ -68,6 +68,12 @@ class HostedRoomAuthorityRPC:
         if operation == 'submit' and (not isinstance(task, HostedTaskIdentity)
                 or task.room_id != self.room_id or type(generation) is not int or generation < 1):
             raise AuthorityRefusal('invalid_params')
+        if operation in {'observe', 'subagent_control'} and self.authorizer(operation, None, None) is not True:
+            raise AuthorityRefusal('permission_denied')
+        if operation == 'subagent_control':
+            return await self._subagent_control(params)
+        if operation == 'observe':
+            return await self._observe(params)
         if self.authorizer(operation, task, generation) is not True:
             raise AuthorityRefusal('permission_denied')
         return await getattr(self, '_' + operation)(params)
@@ -242,6 +248,34 @@ class HostedRoomAuthorityRPC:
             receipts.append(receipt)
         return receipts[::-1]
 
+    async def _observe(self, params):
+        """Project this room member's real subagent roster, token counters and persisted cost."""
+        from types import SimpleNamespace
+        from gateway import session_ancillary, session_usage
+        connection = SimpleNamespace(authority=self.authority, actor=self.principal, host_scoped=False)
+        session_params = {'session_id': self.ref.session_id}
+        children = await session_ancillary.read(connection, self.ref, session_params, kind='subagents')
+        usage = await session_usage.stats(connection, self.ref, session_params)
+        stored = authority_persistence(self.authority).sessions.get(self.ref.session_id)
+        cost = {key: getattr(stored, attribute, None) if stored is not None else None for key, attribute in (
+            ('actual_cost_usd', 'actual_cost_usd'), ('estimated_cost_usd', 'estimated_cost_usd'),
+            ('status', 'cost_status'), ('source', 'cost_source'))}
+        return {'subagents': children.get('subagents', []), 'usage': usage, 'cost': cost}
+
+    async def _subagent_control(self, params):
+        from types import SimpleNamespace
+        from gateway.session_ancillary import subagent_control
+        action, subagent_id = params.get('action'), params.get('subagent_id')
+        if action not in {'steer', 'stop'} or not isinstance(subagent_id, str) or not subagent_id:
+            raise AuthorityRefusal('invalid_params')
+        forwarded = {'session_id': self.ref.session_id, 'subagent_id': subagent_id}
+        if action == 'steer':
+            if not isinstance(params.get('text'), str) or not params['text']:
+                raise AuthorityRefusal('invalid_params')
+            forwarded['text'] = params['text']
+        connection = SimpleNamespace(authority=self.authority, actor=self.principal, host_scoped=False)
+        return await subagent_control(connection, self.ref, forwarded, steer=action == 'steer')
+
     async def _info(self, params):
         rows = self._rows()
         for row, task, generation in rows:
@@ -371,3 +405,10 @@ class HostedRoomAuthorityRPC:
 
     def approve(self, *, session_id, request_id, choice):
         return self._call('approve', session_id=session_id, request_id=request_id, choice=choice)
+
+    def observe(self, *, profile, session_id, source):
+        return self._call('observe', profile=profile, session_id=session_id, source=source)
+
+    def subagent_control(self, *, profile, session_id, source, action, subagent_id, text=None):
+        return self._call('subagent_control', profile=profile, session_id=session_id, source=source,
+                          action=action, subagent_id=subagent_id, text=text)

@@ -222,6 +222,45 @@ class CanonicalHostedRoomService(HostedControls, HostedRoomService):
             raise AuthorityRefusal('permission_denied')
         return owner
 
+    def inspect_member(self, room_id, member_id):
+        room = self._room(room_id)
+        member = next((row for row in room['members'] if row.get('member_id') == member_id), None)
+        if member is None:
+            raise AuthorityRefusal('permission_denied')
+        if (member.get('target') or {}).get('kind', 'local') != 'local':
+            return {'member_id': member_id, 'supported': False, 'session_exists': False,
+                    'subagents': [], 'usage': None, 'cost': None}
+        binding = next((item for item in self.bindings() if item.room_id == room_id), None)
+        if binding is None:
+            raise AuthorityRefusal('permission_denied')
+        profile = member['profile']
+        task = {'payload': {'target_member_id': member_id, 'target_profile': profile}}
+        rpc = self._resolve_member_transport(binding, task)
+        coordinates = {'profile': profile, 'title': f'Group: {room_id}', 'source': 'bot_room'}
+        resolved = rpc.resolve_exact(**coordinates)
+        if resolved is None:
+            return {'member_id': member_id, 'supported': True, 'session_exists': False,
+                    'subagents': [], 'usage': None, 'cost': None}
+        observed = rpc.observe(profile=profile, session_id=resolved['session_id'], source='bot_room')
+        return {'member_id': member_id, 'supported': True, 'session_exists': True, **observed}
+
+    def control_member_subagent(self, room_id, member_id, subagent_id, action, text=None):
+        room = self._room(room_id)
+        member = next((row for row in room['members'] if row.get('member_id') == member_id), None)
+        if member is None or (member.get('target') or {}).get('kind', 'local') != 'local':
+            raise AuthorityRefusal('permission_denied')
+        binding = next((item for item in self.bindings() if item.room_id == room_id), None)
+        if binding is None:
+            raise AuthorityRefusal('permission_denied')
+        profile = member['profile']
+        rpc = self._resolve_member_transport(binding, {'payload': {
+            'target_member_id': member_id, 'target_profile': profile}})
+        resolved = rpc.resolve_exact(profile=profile, title=f'Group: {room_id}', source='bot_room')
+        if resolved is None:
+            raise AuthorityRefusal('not_found')
+        return rpc.subagent_control(profile=profile, session_id=resolved['session_id'], source='bot_room',
+                                    action=action, subagent_id=subagent_id, text=text)
+
     def _resolve_member_transport(self, binding, task):
         if self._member_is_peer(binding.room_id, str(task['payload'].get('target_member_id') or task['payload'].get('target_profile'))):
             return super()._resolve_member_transport(binding, task)

@@ -1357,6 +1357,24 @@
       }
     },
     {
+      "name": "groups.member.observe",
+      "summary": "Forward a seated room member's subagents, cumulative token usage and reported cost to its owning gateway.",
+      "params": [
+        {
+          "name": "params",
+          "schema": {
+            "$ref": "#/components/schemas/GroupsMemberObserveParams"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/GroupsMemberObserveResult"
+        }
+      }
+    },
+    {
       "name": "groups.members.update",
       "summary": "Replace the local roster of an idle hosted room while preserving the room and its history.",
       "params": [
@@ -1569,6 +1587,24 @@
         "name": "result",
         "schema": {
           "$ref": "#/components/schemas/GroupsStopResult"
+        }
+      }
+    },
+    {
+      "name": "groups.subagent.control",
+      "summary": "Forward a steer or stop action to one exact active child of one seated room member.",
+      "params": [
+        {
+          "name": "params",
+          "schema": {
+            "$ref": "#/components/schemas/GroupsSubagentControlParams"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/GroupsSubagentControlResult"
         }
       }
     },
@@ -23089,6 +23125,96 @@
         "title": "GroupsLogResult",
         "type": "object"
       },
+      "GroupsMemberObserveParams": {
+        "additionalProperties": false,
+        "properties": {
+          "profile": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Profile"
+          },
+          "room_id": {
+            "title": "Room Id",
+            "type": "string"
+          },
+          "member_id": {
+            "title": "Member Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "room_id",
+          "member_id"
+        ],
+        "title": "GroupsMemberObserveParams",
+        "type": "object"
+      },
+      "GroupsMemberObserveResult": {
+        "additionalProperties": false,
+        "properties": {
+          "member_id": {
+            "title": "Member Id",
+            "type": "string"
+          },
+          "supported": {
+            "title": "Supported",
+            "type": "boolean"
+          },
+          "session_exists": {
+            "title": "Session Exists",
+            "type": "boolean"
+          },
+          "subagents": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Subagents",
+            "type": "array"
+          },
+          "usage": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Usage"
+          },
+          "cost": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Cost"
+          }
+        },
+        "required": [
+          "member_id",
+          "supported",
+          "session_exists",
+          "subagents"
+        ],
+        "title": "GroupsMemberObserveResult",
+        "type": "object"
+      },
       "GroupsMembersUpdateParams": {
         "additionalProperties": false,
         "properties": {
@@ -24014,6 +24140,177 @@
           "cancelled"
         ],
         "title": "GroupsStopResult",
+        "type": "object"
+      },
+      "GroupsSubagentControlParams": {
+        "description": "The ``groups.subagent.control`` request, discriminated on ``action``: a ``steer`` carries its\n``text``, a ``stop`` carries none. An unknown key, a missing required field, or the other\naction's field (``text`` on a stop, no ``text`` on a steer) is refused before any handler runs.",
+        "discriminator": {
+          "mapping": {
+            "steer": "#/components/schemas/GroupsSubagentSteerParams",
+            "stop": "#/components/schemas/GroupsSubagentStopParams"
+          },
+          "propertyName": "action"
+        },
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/GroupsSubagentSteerParams"
+          },
+          {
+            "$ref": "#/components/schemas/GroupsSubagentStopParams"
+          }
+        ],
+        "title": "GroupsSubagentControlParams"
+      },
+      "GroupsSubagentControlResult": {
+        "anyOf": [
+          {
+            "$ref": "#/components/schemas/GroupsSubagentSteerAck"
+          },
+          {
+            "$ref": "#/components/schemas/GroupsSubagentStopAck"
+          }
+        ],
+        "description": "The action's exact receipt, one shape per action: a steer's ack carries ``status`` and the\nconfirmed ``text``; a stop's ack carries ``found``. The other action's fields are refused, so no\nreceipt can be read as the wrong action's success.",
+        "title": "GroupsSubagentControlResult"
+      },
+      "GroupsSubagentSteerAck": {
+        "additionalProperties": false,
+        "description": "A steer's receipt: ``queued`` when the exact child accepted the direction, else ``rejected``.",
+        "properties": {
+          "subagent_id": {
+            "title": "Subagent Id",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "queued",
+              "rejected"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "subagent_id",
+          "status",
+          "text"
+        ],
+        "title": "GroupsSubagentSteerAck",
+        "type": "object"
+      },
+      "GroupsSubagentSteerParams": {
+        "additionalProperties": false,
+        "description": "Steer one exact active child of a seated local member: the action names ``steer`` and carries\nthe direction ``text`` (non-empty); a stop carries none.",
+        "properties": {
+          "profile": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Profile"
+          },
+          "room_id": {
+            "title": "Room Id",
+            "type": "string"
+          },
+          "member_id": {
+            "title": "Member Id",
+            "type": "string"
+          },
+          "subagent_id": {
+            "title": "Subagent Id",
+            "type": "string"
+          },
+          "action": {
+            "const": "steer",
+            "title": "Action",
+            "type": "string"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "room_id",
+          "member_id",
+          "subagent_id",
+          "action",
+          "text"
+        ],
+        "title": "GroupsSubagentSteerParams",
+        "type": "object"
+      },
+      "GroupsSubagentStopAck": {
+        "additionalProperties": false,
+        "description": "A stop's receipt: ``found`` says whether the exact child was live to stop.",
+        "properties": {
+          "subagent_id": {
+            "title": "Subagent Id",
+            "type": "string"
+          },
+          "found": {
+            "title": "Found",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "subagent_id",
+          "found"
+        ],
+        "title": "GroupsSubagentStopAck",
+        "type": "object"
+      },
+      "GroupsSubagentStopParams": {
+        "additionalProperties": false,
+        "description": "Stop one exact child of a seated local member: the action names ``stop`` and carries no text.",
+        "properties": {
+          "profile": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Profile"
+          },
+          "room_id": {
+            "title": "Room Id",
+            "type": "string"
+          },
+          "member_id": {
+            "title": "Member Id",
+            "type": "string"
+          },
+          "subagent_id": {
+            "title": "Subagent Id",
+            "type": "string"
+          },
+          "action": {
+            "const": "stop",
+            "title": "Action",
+            "type": "string"
+          }
+        },
+        "required": [
+          "room_id",
+          "member_id",
+          "subagent_id",
+          "action"
+        ],
+        "title": "GroupsSubagentStopParams",
         "type": "object"
       },
       "HandoffFailParams": {
@@ -57239,6 +57536,24 @@
       }
     },
     {
+      "name": "groups.member.observe",
+      "summary": "Read one seated local member's real subagents, cumulative token counters and reported cost.",
+      "params": [
+        {
+          "name": "params",
+          "schema": {
+            "$ref": "#/components/schemas/GroupsMemberObserveParams"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/GroupsMemberObserveResult"
+        }
+      }
+    },
+    {
       "name": "groups.peer.invite",
       "summary": "Operator only: mint one room grant for a member of another gateway's room.",
       "params": [
@@ -57307,6 +57622,24 @@
         "name": "result",
         "schema": {
           "$ref": "#/components/schemas/GroupsRetryResult"
+        }
+      }
+    },
+    {
+      "name": "groups.subagent.control",
+      "summary": "Steer or stop one exact active child of one seated local room member.",
+      "params": [
+        {
+          "name": "params",
+          "schema": {
+            "$ref": "#/components/schemas/GroupsSubagentControlParams"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/GroupsSubagentControlResult"
         }
       }
     },

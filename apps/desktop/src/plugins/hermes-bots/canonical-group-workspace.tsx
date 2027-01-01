@@ -17,6 +17,7 @@ import { $roomMenuAction, canonicalGroupKey, endCanonicalGroup, refreshGatewayGr
 import { CanonicalGroupRoomSettingsDialog } from './canonical-group-room-settings'
 import { attemptCanonicalGroupSend, prepareCanonicalGroupSend, readCanonicalGroupSend, replaceCanonicalGroupSend, retireCanonicalGroupSend, withdrawCanonicalGroupSend } from './canonical-group-send'
 import type { PreparedCanonicalGroupSend } from './canonical-group-send'
+import { CanonicalGroupNicklist, CanonicalGroupToolbar, CanonicalGroupToolPanel, type CanonicalGroupView } from './canonical-group-toolbar'
 import { actCanonicalGroup, canonicalGroupProfileRoute, canonicalGroupRequest, disbandCanonicalGroup } from './canonical-groups'
 import type { CanonicalGroupBinding, CanonicalPendingAction, CanonicalRoom, CanonicalRoomContext, CanonicalRoomMember } from './canonical-groups'
 import { focusComposerEnd, GroupMentionInput } from './group-chat-parts'
@@ -246,6 +247,13 @@ function CanonicalRoomView({ binding: initialBinding, visible, onBack, onReplace
   const [binding] = useState(() => ({ ...initialBinding }))
   const labels = useCanonicalGroupLabels()
   const methods = useGroupMethods(binding, visible)
+  const canObserveMembers = methods?.has('groups.member.observe') === true
+  const canControlSubagents = methods?.has('groups.subagent.control') === true
+  const [activeView, setActiveView] = useState<CanonicalGroupView>('chat')
+  const currentView = canObserveMembers || activeView === 'chat' || activeView === 'agents' ? activeView : 'chat'
+  useEffect(() => {
+    if (activeView !== currentView) {setActiveView(currentView)}
+  }, [activeView, currentView])
   const [state, setState] = useState<RoomState | null>(null)
   const [events, setEvents] = useState<RoomEvent[]>([])
   const [error, setError] = useState('')
@@ -892,52 +900,56 @@ function CanonicalRoomView({ binding: initialBinding, visible, onBack, onReplace
         onChanged={() => void refreshAfterChange().catch(e => setReadError(readFailure(e)))} onDetails={toggleOverview}
         onDisband={end} onManageMembers={openMembers} onRename={rename} onReplaced={onReplaced} onStop={() => void stop()}
         room={state ? { ...state.room, members: markRoomLead(state.room.members, state.context) } : undefined} startRenameRef={startRename} statuses={statuses} stopping={stopping} working={roomWorking} />
-      <CanonicalGroupNotices error={error} journalError={journalError} labels={labels}
-        notice={notice ? labels[notice] : ''} onJournalReload={() => setJournalAttempt(value => value + 1)} onRefresh={() => void refresh().catch(e => setReadError(readFailure(e)))}
-        readError={readError} unavailable={Boolean(state && !driver)} />
-      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4" data-room-transcript="" ref={scroller} role="log">
-        {/* Anchored to the composer like a chat thread: a short room sits at the bottom, not the top. */}
-        <div className="mx-auto flex min-h-full w-full max-w-[var(--portal-conversation-column,48rem)] flex-col justify-end gap-1.5 py-5" data-room-transcript-column="">
-          <CanonicalGroupHistory avatarFor={avatarFor} binding={binding} disabled={!visible} downloads={offersGroupMethod(methods, 'groups.attachment.download')} events={events} members={members} onReply={replyTo}
-            pause={{ busy, maxContinues: driver?.max_continues, onContinue: continueDiscussion, onStop: stop, stopping }} />
-          <CanonicalGroupTyping connectionId={binding.connectionId} labels={labels} members={members} statuses={statuses} />
-          {(driver?.pending_actions || []).map(action => {
-            const member = memberById.get(action.member_id)
-            const name = member ? canonicalMemberName(member) : action.member_id
+      <CanonicalGroupToolbar active={currentView} canObserveMembers={canObserveMembers} labels={labels} onChange={setActiveView} />
+      {currentView === 'chat' ? <>
+        <CanonicalGroupNotices error={error} journalError={journalError} labels={labels}
+          notice={notice ? labels[notice] : ''} onJournalReload={() => setJournalAttempt(value => value + 1)} onRefresh={() => void refresh().catch(e => setReadError(readFailure(e)))}
+          readError={readError} unavailable={Boolean(state && !driver)} />
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4" data-room-transcript="" id="canonical-group-view-panel" ref={scroller} role="log">
+          {/* Anchored to the composer like a chat thread: a short room sits at the bottom, not the top. */}
+          <div className="mx-auto flex min-h-full w-full max-w-[var(--portal-conversation-column,48rem)] flex-col justify-end gap-1.5 py-5" data-room-transcript-column="">
+            <CanonicalGroupHistory avatarFor={avatarFor} binding={binding} disabled={!visible} downloads={offersGroupMethod(methods, 'groups.attachment.download')} events={events} members={members} onReply={replyTo}
+              pause={{ busy, maxContinues: driver?.max_continues, onContinue: continueDiscussion, onStop: stop, stopping }} />
+            <CanonicalGroupTyping connectionId={binding.connectionId} labels={labels} members={members} statuses={statuses} />
+            {(driver?.pending_actions || []).map(action => {
+              const member = memberById.get(action.member_id)
+              const name = member ? canonicalMemberName(member) : action.member_id
 
-            return <CanonicalPendingCard action={action} avatar={avatarFor(member?.profile || action.member_id, 24, member)} busy={busy}
-              key={`${action.kind}:${action.task_id}:${action.execution_generation}`} labels={labels} methods={methods} name={name}
-              onAct={act} onDiscard={() => setDiscard({ ...action })}
-              onRefresh={() => void refresh().catch(e => setReadError(readFailure(e)))} />
-          })}
-          {discard && <div aria-label={labels.discardUnknown} className="mx-3 grid gap-2 rounded-xl bg-(--chrome-action-hover) px-3 py-2 text-xs" role="alertdialog">
-            <p>{labels.discardWarning}</p>
-            <div className="flex flex-wrap justify-end gap-1.5">
-              <Button onClick={() => setDiscard(null)} size="sm" variant="text">{labels.cancel}</Button>
-              <Button disabled={busy} onClick={() => { const exact = discard; setDiscard(null); void act(exact) }} size="sm" variant="destructive">{labels.confirmDiscard}</Button>
-            </div>
-          </div>}
+              return <CanonicalPendingCard action={action} avatar={avatarFor(member?.profile || action.member_id, 24, member)} busy={busy}
+                key={`${action.kind}:${action.task_id}:${action.execution_generation}`} labels={labels} methods={methods} name={name}
+                onAct={act} onDiscard={() => setDiscard({ ...action })}
+                onRefresh={() => void refresh().catch(e => setReadError(readFailure(e)))} />
+            })}
+            {discard && <div aria-label={labels.discardUnknown} className="mx-3 grid gap-2 rounded-xl bg-(--chrome-action-hover) px-3 py-2 text-xs" role="alertdialog">
+              <p>{labels.discardWarning}</p>
+              <div className="flex flex-wrap justify-end gap-1.5">
+                <Button onClick={() => setDiscard(null)} size="sm" variant="text">{labels.cancel}</Button>
+                <Button disabled={busy} onClick={() => { const exact = discard; setDiscard(null); void act(exact) }} size="sm" variant="destructive">{labels.confirmDiscard}</Button>
+              </div>
+            </div>}
+          </div>
         </div>
-      </div>
-      {restoredPending && <p className="mx-auto w-full max-w-[var(--portal-conversation-column,48rem)] px-4 pb-1 text-[0.6875rem] text-(--ui-text-tertiary)" role="status">{labels.restoredPendingSend}</p>}
-      {sendHint && <p aria-live="polite" className="mx-auto w-full max-w-[var(--portal-conversation-column,48rem)] px-4 pb-1 text-xs text-(--ui-text-secondary)">{sendHint}</p>}
-      <div className="px-4">
-      <RoomComposer
-        above={roomComposerAbove({ dictation, labels, onCancelReply: () => { draftThread.current = undefined; setReply(null) }, reply })}
-        attach={<CanonicalGroupAttachments attachments={attachments} binding={binding} disabled={composerLocked} downloads={offersGroupMethod(methods, 'groups.attachment.download')} onChange={setAttachments} onUploadingChange={setUploading} ref={uploader} uploads={offersGroupMethod(methods, 'groups.attachment.upload')} />}
-        canSend={canSend}
-        className="mx-auto w-full max-w-[var(--portal-conversation-column,48rem)]"
-        onDragOver={event => { if (event.dataTransfer.types.includes('Files')) {event.preventDefault()} }}
-        onDrop={event => attachTransfer(event, event.dataTransfer)}
-        onPaste={event => attachTransfer(event, event.clipboardData)}
-        onSubmit={send}
-        sendLabel={pending ? labels.retry : labels.send}
-        status={<CanonicalGroupCycle cycle={cycle} driver={driver} labels={labels} members={members} statuses={statuses} />}>
-        <GroupMentionInput aria-label={labels.groupMessage} className={ROOM_COMPOSER_INPUT_CLASS} disabled={composerLocked} handleFor={member => member.handle}
-          members={mentionMembers} onChange={setDraft} onSubmitDraft={send} placeholder={labels.composerPlaceholder} ref={composerInput} value={draft} />
-      </RoomComposer>
-      </div>
+        {restoredPending && <p className="mx-auto w-full max-w-[var(--portal-conversation-column,48rem)] px-4 pb-1 text-[0.6875rem] text-(--ui-text-tertiary)" role="status">{labels.restoredPendingSend}</p>}
+        {sendHint && <p aria-live="polite" className="mx-auto w-full max-w-[var(--portal-conversation-column,48rem)] px-4 pb-1 text-xs text-(--ui-text-secondary)">{sendHint}</p>}
+        <div className="px-4">
+          <RoomComposer
+            above={roomComposerAbove({ dictation, labels, onCancelReply: () => { draftThread.current = undefined; setReply(null) }, reply })}
+            attach={<CanonicalGroupAttachments attachments={attachments} binding={binding} disabled={composerLocked} downloads={offersGroupMethod(methods, 'groups.attachment.download')} onChange={setAttachments} onUploadingChange={setUploading} ref={uploader} uploads={offersGroupMethod(methods, 'groups.attachment.upload')} />}
+            canSend={canSend}
+            className="mx-auto w-full max-w-[var(--portal-conversation-column,48rem)]"
+            onDragOver={event => { if (event.dataTransfer.types.includes('Files')) {event.preventDefault()} }}
+            onDrop={event => attachTransfer(event, event.dataTransfer)}
+            onPaste={event => attachTransfer(event, event.clipboardData)}
+            onSubmit={send}
+            sendLabel={pending ? labels.retry : labels.send}
+            status={<CanonicalGroupCycle cycle={cycle} driver={driver} labels={labels} members={members} statuses={statuses} />}>
+            <GroupMentionInput aria-label={labels.groupMessage} className={ROOM_COMPOSER_INPUT_CLASS} disabled={composerLocked} handleFor={member => member.handle}
+              members={mentionMembers} onChange={setDraft} onSubmitDraft={send} placeholder={labels.composerPlaceholder} ref={composerInput} value={draft} />
+          </RoomComposer>
+        </div>
+      </> : <CanonicalGroupToolPanel active={currentView} binding={binding} canControlSubagents={canControlSubagents} connectionId={binding.connectionId} labels={labels} members={members} statuses={statuses} />}
     </div>
+    <CanonicalGroupNicklist connectionId={binding.connectionId} labels={labels} members={state?.room.members} statuses={statuses} />
     {state?.room && <CanonicalGroupRoomSettingsDialog autoRouting={!!driver?.routing_modes?.includes('auto')} binding={binding} context={state.context} members={state.room.members} onClose={() => setSettingsOpen(false)} onSaved={refreshAfterChange} open={settingsOpen} />}
     {memberEditor}
   </section>

@@ -84,6 +84,16 @@ History shows messages and notices for failed, cancelled and deferred turns (a d
 
 Read timeouts explain that the gateway may be waiting for a bot’s computer and offer Refresh, without showing raw request text. Errors stay visible, and no failed gateway group chat action falls back to Desktop-run execution.
 
+## Toolbar, roster and metering
+
+The Desktop room workspace puts **Chat**, **Agents**, **Subagents** and **Usage** in a top tab bar. The selected tab is exposed with tab semantics; Left/Right, Home and End navigate it. Older gateways that do not advertise `groups.member.observe` keep the Chat and Agents tabs and do not receive observation requests.
+
+The desktop-width **Members** nicklist shows each seated Bot's display name, profile/handle identity and current phase. Narrow layouts currently hide the side list; the toolbar's Agents tab remains the accessible roster view. Member observations refresh every five seconds while a non-Agents room view is open, and a tick never opens a second batch while its previous request is still in flight. A failed observation keeps the member's last successful reading, marked with how long ago it was — never shown as proof that the member is remote — while a member with no reading yet shows as unavailable; the next poll retries either.
+
+For a seated local member, `groups.member.observe` uses the exact `Group: <room_id>` session and reports that session's subagents and cumulative usage. Remote members are explicitly unsupported for private subagent and usage details. `groups.subagent.control` accepts only an exact child ID of a seated local member and supports steer or stop; the authority checks the child against the member session before forwarding the action. The request and its receipt are each modelled as an action-discriminated union: a `steer` carries its `text` (bounded to the same UTF-8 byte limit as a room message) and answers a `queued`/`rejected` status, while a `stop` carries no text and answers `found`; the other action's field is refused before any handler runs. The standalone forwarding surface forwards these methods to an owning gateway, but does not advertise them for standalone rooms that cannot provide them.
+
+Usage is per-member cumulative input/output/total tokens and API calls, plus a room total. Missing token counters and provider costs display as **Not reported** rather than fabricated zeroes. Costs are shown in USD as actual only when the persisted/provider value is available; otherwise an available persisted estimate is labeled estimated. If any member's cost is unavailable, the room total remains unavailable. The room total uses the conservative estimated label if any included member is estimated.
+
 ## Contract tests
 
 `canonical-group-contract-test-utils.ts` wraps each canonical group test's request double and, after each test, checks every `groups.*` request it captured against the generated gateway contract (`apps/shared/src/gateway-contract.openrpc.json`, the gateway's own `x-canonical-methods` entry before the shared one): a method the gateway does not list, an unknown parameter or a missing required one fails the test. The `groups.capabilities` fixtures for both surfaces are data, checked against the same contract when they load. `canonical-groups-contract.test.ts` covers the check itself.

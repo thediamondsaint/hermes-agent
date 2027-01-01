@@ -163,6 +163,46 @@ def test_profile_discovery_and_group_controls_enforce_actor_scope(tmp_path, monk
         asyncio.run(probe())
 
 
+def test_member_observation_and_subagent_control_refuse_missing_capability_and_foreign_profiles(tmp_path, monkeypatch):
+    """The wire gate answers before any handler runs. The authority here has NO hosted-room service,
+    so a call that reached ``inspect_member``/``control_member_subagent`` would answer
+    ``runtime_coordination_required``; the exact refusals below prove the capability and profile
+    checks stop observe/control first."""
+    home = tmp_path / 'state'
+    home.mkdir()
+    monkeypatch.setenv('HERMES_HOME', str(home))
+    monkeypatch.setenv('HOME', str(tmp_path / 'user'))
+    (home / 'config.yaml').write_text('model:\n  default: fixture-model\n  provider: custom\n')
+    with open_persistence(profile_scope(home=home)) as db:
+        authority = SimpleNamespace(profile_id=str(home), instance_id='owner', db=db, events={}, sessions={},
+                                    persistence=storage_handle(home))
+        observe = {'room_id': 'room', 'member_id': 'one'}
+        steer = {'room_id': 'room', 'member_id': 'one', 'subagent_id': 'child',
+                 'action': 'steer', 'text': 'Hold the line'}
+
+        async def probe():
+            async def call(method, params, capabilities, profile_id=None):
+                identity = {'user_id': 'reader', 'capabilities': capabilities}
+                if profile_id is not None:
+                    identity['profile_id'] = profile_id
+                connection = AuthorityConnection(authority, object(), identity)
+                return await connection.dispatch({'id': 'r', 'method': method, 'params': params})
+
+            # Observe needs session:read; control needs session:control. The other verb's capability
+            # never grants it, and the refusal names the missing capability (not a handler refusal).
+            assert (await call('groups.member.observe', observe, ['session:control'])
+                    )['error']['message'] == 'permission_denied'
+            assert (await call('groups.subagent.control', steer, ['session:read'])
+                    )['error']['message'] == 'permission_denied'
+            # A foreign profile is refused on the same gate, before the handler.
+            assert (await call('groups.member.observe', observe, ['session:read'], 'foreign')
+                    )['error']['message'] == 'profile_mismatch'
+            assert (await call('groups.subagent.control', steer, ['session:control'], 'foreign')
+                    )['error']['message'] == 'profile_mismatch'
+
+        asyncio.run(probe())
+
+
 def test_groups_list_pages_the_actor_visible_rooms(tmp_path):
     """keeltrace: pagination is applied to the rooms the actor may see, not to the room table
     before the authorization filter (which returned empty/short pages ahead of visible rooms)."""
@@ -329,6 +369,11 @@ def test_profiles_list_reuses_its_disk_scan_until_a_profile_changes(tmp_path, mo
     monkeypatch.setattr(profiles, '_iter_named_profile_dirs',
                         lambda *a, **k: scans.append(1) or real_iter(*a, **k))
     monkeypatch.setattr(hermes_yaml, 'safe_load', lambda text: parses.append(text) or real_load(text))
+    from gateway import session_group_controls as group_controls
+    # A Windows filesystem can advance a directory mtime while the fixture's children remain
+    # unchanged. Freeze the signature here so this test deterministically exercises the cache-hit
+    # branch; the one-tick test below covers profile identity changes with constant stat keys.
+    monkeypatch.setattr(group_controls, '_stat_key', lambda _: ('stable-fixture',))
 
     def sibling_parses():
         return sum('Writer' in str(text) for text in parses)

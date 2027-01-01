@@ -160,6 +160,10 @@ export async function startRemoteBackend(
         PYTHONPATH: REPO_ROOT,
         HOME: sandbox.home,
         HERMES_HOME: sandbox.hermesHome,
+        // On Windows, sandbox homes under LOCALAPPDATA can be mistaken for a
+        // profile nested inside the real Hermes root. A unique suffix makes the
+        // server enumerate only this disposable sandbox's profile catalog.
+        HERMES_DATA_DIR_SUFFIX: `-e2e-${path.basename(sandbox.root).split('-').at(-1)}`,
         // Each remote stands in for a different host. An inherited XDG_STATE_HOME
         // would make concurrent servers contend for the same serve record.
         HERMES_GATEWAY_LOCK_DIR: path.join(sandbox.root, 'gateway-locks'),

@@ -286,6 +286,19 @@ describe('seating a room', () => {
       }
     ])
   })
+
+  it('keeps explicit routes for active local rows when making durable group members', () => {
+    const members = modules.membership.durableGroupChatMembers([
+      { name: 'programmer', route: { connectionId: 'local', mode: 'local', profile: 'programmer', targetProfile: 'programmer' } },
+      { name: 'reviewer', route: { connectionId: 'local', mode: 'local', profile: 'reviewer', targetProfile: 'reviewer' } }
+    ])
+
+    expect(members.map(member => member.route)).toEqual([
+      { connectionId: 'local', mode: 'local', profile: 'programmer', targetProfile: 'programmer' },
+      { connectionId: 'local', mode: 'local', profile: 'reviewer', targetProfile: 'reviewer' }
+    ])
+    expect(members.every(member => member.sourceScoped)).toBe(true)
+  })
 })
 
 // #92794: older builds persisted group members with a FRIENDLY name as `name`

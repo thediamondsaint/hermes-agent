@@ -9,11 +9,11 @@ from __future__ import annotations
 
 from typing import Annotated, Literal
 
-from pydantic import Field, model_validator
+from pydantic import Field, model_validator, RootModel
 
 from .base import JsonValue, Params, Result, WireEnum
 from .common import OkResult, OpenModel, ProfileParams
-from .registry import method
+from .registry import canonical_method, method
 from .server_requests import ApprovalChoice
 
 # ── shared room shapes ────────────────────────────────────────────────────────────────────────
@@ -366,6 +366,80 @@ class GroupsLogResult(Result):
 
 method("groups.log", params=GroupsLogParams, result=GroupsLogResult,
        doc="A monotonic room-log delta after since_seq, bounded by count and page bytes.")
+
+
+class GroupsMemberObserveParams(RoomParams):
+    member_id: str
+
+
+class GroupsMemberObserveResult(Result):
+    member_id: str
+    supported: bool
+    session_exists: bool
+    subagents: list[dict[str, JsonValue]]
+    usage: dict[str, JsonValue] | None = None
+    cost: dict[str, JsonValue] | None = None
+
+
+canonical_method("groups.member.observe", params=GroupsMemberObserveParams, result=GroupsMemberObserveResult,
+                 doc="Read one seated local member's real subagents, cumulative token counters and reported cost.")
+method("groups.member.observe", params=GroupsMemberObserveParams, result=GroupsMemberObserveResult,
+       doc="Forward a seated room member's subagents, cumulative token usage and reported cost to its owning gateway.")
+
+
+class GroupsSubagentSteerParams(RoomParams):
+    """Steer one exact active child of a seated local member: the action names ``steer`` and carries
+    the direction ``text`` (non-empty); a stop carries none."""
+
+    member_id: str
+    subagent_id: str
+    action: Literal["steer"]
+    text: str
+
+
+class GroupsSubagentStopParams(RoomParams):
+    """Stop one exact child of a seated local member: the action names ``stop`` and carries no text."""
+
+    member_id: str
+    subagent_id: str
+    action: Literal["stop"]
+
+
+class GroupsSubagentControlParams(RootModel):
+    """The ``groups.subagent.control`` request, discriminated on ``action``: a ``steer`` carries its
+    ``text``, a ``stop`` carries none. An unknown key, a missing required field, or the other
+    action's field (``text`` on a stop, no ``text`` on a steer) is refused before any handler runs."""
+
+    root: Annotated[GroupsSubagentSteerParams | GroupsSubagentStopParams, Field(discriminator="action")]
+
+
+class GroupsSubagentSteerAck(Result):
+    """A steer's receipt: ``queued`` when the exact child accepted the direction, else ``rejected``."""
+
+    subagent_id: str
+    status: Literal["queued", "rejected"]
+    text: str
+
+
+class GroupsSubagentStopAck(Result):
+    """A stop's receipt: ``found`` says whether the exact child was live to stop."""
+
+    subagent_id: str
+    found: bool
+
+
+class GroupsSubagentControlResult(RootModel):
+    """The action's exact receipt, one shape per action: a steer's ack carries ``status`` and the
+    confirmed ``text``; a stop's ack carries ``found``. The other action's fields are refused, so no
+    receipt can be read as the wrong action's success."""
+
+    root: GroupsSubagentSteerAck | GroupsSubagentStopAck
+
+
+canonical_method("groups.subagent.control", params=GroupsSubagentControlParams, result=GroupsSubagentControlResult,
+                 doc="Steer or stop one exact active child of one seated local room member.")
+method("groups.subagent.control", params=GroupsSubagentControlParams, result=GroupsSubagentControlResult,
+       doc="Forward a steer or stop action to one exact active child of one seated room member.")
 
 
 # ── groups.disband / stop / approve / retry ───────────────────────────────────────────────────

@@ -83,6 +83,19 @@ def test_execution_policy_digest_covers_tools_approvals_and_iteration_limit():
             RoomExecutionPolicy.from_mapping({**value, field: replacement})
 
 
+def test_room_execution_policy_keeps_hermes_subagent_delegation_available():
+    from tools.toolsets import resolve_toolset
+
+    policy = _policy()
+    enabled_tools = {
+        tool
+        for toolset in policy["enabled_toolsets"]
+        for tool in resolve_toolset(toolset)
+    }
+
+    assert "delegate_task" in enabled_tools
+
+
 def test_unlimited_policy_survives_the_catalog_json_round_trip_exactly():
     policy = _policy(max_turns=0)
     catalog = catalog_mapping(

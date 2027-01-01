@@ -412,7 +412,10 @@ export function durableGroupChatMembers(bots: RosterRow[]): GroupMember[] {
     // (connection deleted) keeps its identity and simply persists with no
     // route — the same degraded shape the hydrate annotate produces. The
     // strict throw here would lose the entire room update over one row.
-    const route = resolveBotConnectionRoute(bot).route
+    // The active roster supplies an explicit local route even before a row is
+    // source-scoped. Keep it: `remoteSource` below marks persisted identity,
+    // and without this route a local member would be reclassified as remote.
+    const route = resolveBotConnectionRoute(bot).route ?? (bot.route ? Object.freeze({ ...bot.route }) : null)
 
     // Keep the friendly identity on the stored descriptor: after a
     // connection switch the live roster row may be gone, and renamed-tag

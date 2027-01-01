@@ -26,6 +26,13 @@ it('reads the generated gateway contract it checks against', () => {
   expect(declaredGroupMethod('groups.capabilities')?.params).toEqual({ fields: ['profile'], required: [] })
   // The gateway's own declaration wins over the standalone server's (which takes only room_id and task_id).
   expect(declaredGroupMethod('groups.retry')?.params.required).toEqual(['room_id', 'member_id', 'task_id', 'execution_generation'])
+  // A discriminated-union params declares no top-level `properties`: the check reads every variant,
+  // so a steer's `text` and a stop's lack of it are both understood (and both required fields are
+  // those every variant requires).
+  expect(declaredGroupMethod('groups.subagent.control')?.params).toEqual({
+    fields: ['profile', 'room_id', 'member_id', 'subagent_id', 'action', 'text'],
+    required: ['room_id', 'member_id', 'subagent_id', 'action']
+  })
   expect(declaredGroupMethod('groups.not_declared')).toBeUndefined()
   expect(() => declaredCapabilities({ ...CANONICAL_GROUP_CAPABILITIES, methods: ['groups.not_declared'], extra: true }))
     .toThrow('does not fit the gateway contract: groups.not_declared, extra')

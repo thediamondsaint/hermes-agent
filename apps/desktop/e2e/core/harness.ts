@@ -384,11 +384,12 @@ export interface GatewayEventFrame {
 export interface WsRecorder {
   sockets: { id: number; url: string; closed: boolean }[]
   events: GatewayEventFrame[]
+  responses: { socket: number; id: string | number; result?: any; error?: any }[]
   sent: { socket: number; method: string; params: any }[]
 }
 
 export function recordWebSockets(page: Page): WsRecorder {
-  const rec: WsRecorder = { sockets: [], events: [], sent: [] }
+  const rec: WsRecorder = { sockets: [], events: [], responses: [], sent: [] }
 
   // A new main-frame document (reload, goto) tears down every socket the old
   // one held, but Playwright forgets its sockets at that commit without
@@ -442,6 +443,9 @@ export function recordWebSockets(page: Page): WsRecorder {
             seq: typeof msg.params.seq === 'number' ? msg.params.seq : null,
             payload: msg.params.payload
           })
+        } else if ((typeof msg?.id === 'string' || typeof msg?.id === 'number') &&
+          (Object.hasOwn(msg, 'result') || Object.hasOwn(msg, 'error'))) {
+          rec.responses.push({ socket: id, id: msg.id, result: msg.result, error: msg.error })
         }
       } catch {
         /* binary / non-JSON frames carry no gateway event */

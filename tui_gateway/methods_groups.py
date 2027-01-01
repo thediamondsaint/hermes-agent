@@ -21,7 +21,8 @@ method = _registry.method
 #: Wire order of ``groups.capabilities.methods``; every one runs on the RPC pool.
 _METHODS = (
     "groups.capabilities", "groups.list", "groups.list_all", "groups.create", "groups.state", "groups.send",
-    "groups.rename", "groups.members.update", "groups.context", "groups.log", "groups.disband", "groups.replicate", "groups.replica_state",
+    "groups.rename", "groups.members.update", "groups.context", "groups.log", "groups.member.observe",
+    "groups.subagent.control", "groups.disband", "groups.replicate", "groups.replica_state",
     "groups.promote", "groups.demote", "groups.stop", "groups.continue", "groups.retry", "groups.approve",
     "groups.peer.invite", "groups.peer.revoke", "groups.peer.register", "groups.attachment.upload",
     "groups.attachment.download")
@@ -267,6 +268,11 @@ def _(rid, params: dict, _catalog=_local_catalog, _methods=_METHODS, _owner=_for
             "endpoint": catalog["endpoint"]}
     except Exception:
         room_link = {"enabled": False, "reason": reason}
+    local_methods = list(_methods)
+    if service is None or not all(callable(getattr(service, name, None)) for name in (
+            "inspect_member", "control_member_subagent")):
+        local_methods = [name for name in local_methods
+                         if name not in {"groups.member.observe", "groups.subagent.control"}]
     return _ok(rid, {
         "protocol_version": PROTOCOL_VERSION, "driver": driver_ready,
         "persistent_process": bool(room_link.get("catalog", {}).get("persistent_process", False)),
@@ -275,8 +281,24 @@ def _(rid, params: dict, _catalog=_local_catalog, _methods=_METHODS, _owner=_for
             "authority_epoch", "coordinator_fencing", "room_identity", "monotonic_log",
             "idempotent_send", "replayable_disband", "typed_events", "actor_identity",
             "log_replication", "authority_takeover"],
-        "methods": list(_methods), "max_log_limit": MAX_LOG_LIMIT,
+        "methods": local_methods, "max_log_limit": MAX_LOG_LIMIT,
         "seatable_profiles": list(service.local_profiles()) if driver_ready else []})
+
+
+@method("groups.member.observe")
+def _(rid, params: dict, _owner=_forward_to_owner) -> dict:
+    """Forward member inspection to a gateway owner; standalone legacy groups have no session authority."""
+    if (forwarded := _owner(rid, "groups.member.observe", params)) is not None:
+        return forwarded
+    return _err(rid, 4123, "Member observation is not supported by this standalone group chat.")
+
+
+@method("groups.subagent.control")
+def _(rid, params: dict, _owner=_forward_to_owner) -> dict:
+    """Forward child control to a gateway owner; never fall back to an unrelated local session."""
+    if (forwarded := _owner(rid, "groups.subagent.control", params)) is not None:
+        return forwarded
+    return _err(rid, 4123, "Subagent controls are not supported by this standalone group chat.")
 
 
 @_room_method("groups.peer.invite", code=4120, store=True)

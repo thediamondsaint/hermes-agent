@@ -17,8 +17,12 @@ import type { CanonicalRoom } from './canonical-groups'
 import peerControlWire from './fixtures/peer-control-responses.json'
 
 interface Schema {
-  properties: Record<string, unknown>
+  properties?: Record<string, unknown>
   required?: string[]
+  /** A union params/result (a discriminated `steer | stop`, an acknowledgment union) declares no
+   *  top-level `properties`; its keys are those of every variant. */
+  oneOf?: { $ref: string }[]
+  anyOf?: { $ref: string }[]
 }
 
 interface Declaration {
@@ -33,6 +37,26 @@ const contract = JSON.parse(
 
 const schema = (ref: string): Schema => contract.components.schemas[ref.split('/').at(-1)!]
 
+/** A union schema (params or result) has no top-level `properties`; the declared keys are those of
+ *  every variant, read through their `$ref`s. A variant's own keys win over its siblings' when they
+ *  overlap, and `required` is what every variant requires. */
+function mergedSchema(root: Schema): { properties: Record<string, unknown>; required: string[] } {
+  const variants = root.oneOf ?? root.anyOf
+
+  if (!variants) {
+    return { properties: root.properties ?? {}, required: root.required ?? [] }
+  }
+
+  const parts = variants.map(variant => mergedSchema(schema(variant.$ref)))
+
+  return {
+    properties: Object.assign({}, ...parts.map(part => part.properties)),
+    required: parts.reduce<string[]>(
+      (shared, part) => shared.filter(key => part.required.includes(key)), parts[0]?.required ?? []
+    )
+  }
+}
+
 // The gateway checks a method against its own (`x-canonical-methods`) declaration first, then the
 // shared one (gateway/session_controls.py), so the canonical entries are read last and win.
 const declarations = new Map<string, Declaration>(
@@ -44,7 +68,11 @@ export interface DeclaredFields {
   required: readonly string[]
 }
 
-const fields = ({ properties, required = [] }: Schema): DeclaredFields => ({ fields: Object.keys(properties), required })
+const fields = (root: Schema): DeclaredFields => {
+  const { properties, required } = mergedSchema(root)
+
+  return { fields: Object.keys(properties), required }
+}
 
 /** `method`'s declared params and result keys, or undefined when the contract does not declare it. */
 export function declaredGroupMethod(method: string): { params: DeclaredFields; result: DeclaredFields } | undefined {
@@ -85,7 +113,7 @@ export const CANONICAL_GROUP_CAPABILITIES = declaredCapabilities({
   features: ['room_identity', 'monotonic_log', 'replayable_disband'],
   methods: ['groups.capabilities', 'groups.list', 'groups.list_all', 'groups.state', 'groups.log', 'groups.create', 'groups.rename', 'groups.context',
     'groups.disband', 'groups.send', 'groups.attachment.upload', 'groups.attachment.download', 'groups.stop',
-    'groups.retry', 'groups.discard', 'groups.approve'],
+    'groups.retry', 'groups.discard', 'groups.approve', 'groups.member.observe', 'groups.subagent.control'],
   max_log_limit: 500
 })
 
@@ -194,7 +222,7 @@ const shared = new Map<string, Declaration>(contract.methods.map((method: Declar
  *  does not list are never offered there. */
 export function standaloneGroupProblems({ method, params }: GroupRequestCall): string[] {
   const declaration = STANDALONE_GROUP_CAPABILITIES.methods.includes(method) ? shared.get(method) : undefined
-  const { properties } = declaration ? schema(declaration.params[0].schema.$ref) : { properties: undefined }
+  const { properties } = declaration ? mergedSchema(schema(declaration.params[0].schema.$ref)) : { properties: undefined }
 
   return properties ? Object.keys(params).filter(key => params[key] !== undefined && !Object.hasOwn(properties, key))
     .map(key => `${method}.${key}`) : []

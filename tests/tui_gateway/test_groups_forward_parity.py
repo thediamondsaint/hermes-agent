@@ -79,6 +79,42 @@ def test_every_gateway_room_method_reaches_the_owning_gateway(home, monkeypatch)
     assert capabilities["methods"] == list(GROUP_METHODS)  # what reaches the owner is advertised
 
 
+def test_subagent_control_payload_reaches_the_owner_and_its_receipt_returns_unchanged(home, monkeypatch):
+    """Route presence is not payload parity: a control's member, action, exact child and text must
+    reach the owning gateway, and the owner's action-specific receipt must come back unchanged."""
+    _hand_room_to_gateway(monkeypatch)
+    seen = []
+
+    def forward_rpc(home, endpoint, method, params):
+        seen.append((method, params))
+        return {"subagent_id": "child-1", "status": "queued", "text": "Hold the line"}
+
+    monkeypatch.setattr(owner_forward, "forward_rpc", forward_rpc)
+
+    reply = srv._methods["groups.subagent.control"](1, {
+        "room_id": "room-desk", "member_id": "ops", "subagent_id": "child-1",
+        "action": "steer", "text": "Hold the line"})
+
+    assert "error" not in reply, reply
+    assert reply["result"] == {"subagent_id": "child-1", "status": "queued", "text": "Hold the line"}
+    assert seen == [("groups.subagent.control", {
+        "room_id": "room-desk", "member_id": "ops", "subagent_id": "child-1",
+        "action": "steer", "text": "Hold the line"})]
+
+
+def test_local_group_chat_refuses_member_observation_without_gateway_support(home, monkeypatch):
+    _gateway(monkeypatch, "absent")
+    created = srv._methods["groups.create"](1, {"room_id": "room-local", "name": "Local", "members": MEMBERS})
+    assert "error" not in created, created
+
+    reply = srv._methods["groups.member.observe"](2, {"room_id": "room-local", "member_id": "default"})
+
+    assert reply["error"]["message"] == "Member observation is not supported by this standalone group chat."
+    capabilities = srv._methods["groups.capabilities"](3, {})["result"]
+    assert "groups.member.observe" not in capabilities["methods"]
+    assert "groups.subagent.control" not in capabilities["methods"]
+
+
 def test_a_file_attached_to_a_handed_room_lands_in_the_gateway_copy(home, monkeypatch):
     from gateway.hosted_rooms import default_db_path
     from gateway.session_hosted_attachments import store_upload

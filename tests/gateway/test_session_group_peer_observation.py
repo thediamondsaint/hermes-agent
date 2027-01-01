@@ -38,6 +38,9 @@ async def test_renewed_peer_turn_recovers_after_member_goes_away(
 
     monkeypatch.setattr(api_server_runs, '_execute_run', running)
     client = service.peer_clients[('linked', 'reviewer')]
+    # The test's outer watchdog must outlive the peer HTTP timeout so a closed endpoint
+    # is classified by the client instead of racing the same 30-second deadline.
+    client.timeout_seconds = 1
     client.clock = runtime.clock
     history, reads = client.history, []
     loop = asyncio.get_running_loop()

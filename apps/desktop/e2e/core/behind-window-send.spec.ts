@@ -54,6 +54,9 @@ function mergedRecorder(...recorders: WsRecorder[]): WsRecorder {
     get sent() {
       return recorders.flatMap(r => r.sent)
     },
+    get responses() {
+      return recorders.flatMap(r => r.responses)
+    },
     get sockets() {
       return recorders.flatMap(r => r.sockets)
     }
@@ -197,7 +200,7 @@ test('a window behind its chat still sends, and the model sees the other windowâ
     const session: OracleTarget = { sessionId: await currentSessionId(page), expectUserMarkers: [U(1)] }
 
     // Window 2's sockets are routed, so its event stream can be withheld.
-    const ws2: WsRecorder = { events: [], sent: [], sockets: [] }
+    const ws2: WsRecorder = { events: [], responses: [], sent: [], sockets: [] }
     const window2Wire = await routeLaterSockets(app, ws2)
     const opened = app.waitForEvent('window')
     await page.evaluate(id => (window as any).hermesDesktop.openSessionWindow(id), session.sessionId)

@@ -261,6 +261,311 @@ it('reads back retry on the same authority and sends only through the group driv
   expect(request.mock.calls.every(c => c[1].startsWith('groups.'))).toBe(true)
 })
 
+it('puts room tools across the top and keeps a named agent roster beside the conversation', async () => {
+  const members = [
+    { member_id: 'planner', profile: 'planning', handle: 'planner', display_name: 'Planner' },
+    { member_id: 'reviewer', profile: 'review', handle: 'reviewer', display_name: 'Reviewer' }
+  ]
+  request.mockImplementation(async (_route, method) =>
+    method === 'groups.capabilities'
+      ? CANONICAL_GROUP_CAPABILITIES
+      : method === 'groups.state'
+        ? { room: { name: 'Milestone room', members }, driver_status: { working: false, member_activity: [] } }
+        : method === 'groups.log' ? { events: [] } : {}
+  )
+
+  render(<CanonicalGroupWorkspace binding={{ connectionId: 'local', profile: 'team', roomId: 'milestone' }} />)
+
+  const toolbar = await screen.findByRole('tablist', { name: 'Group chat options' })
+  expect(within(toolbar).getAllByRole('tab').map(tab => tab.textContent)).toEqual(['Chat', 'Agents', 'Subagents', 'Usage'])
+  expect(screen.getByRole('complementary', { name: 'Agents' })).toBeTruthy()
+  expect(within(screen.getByRole('complementary', { name: 'Agents' })).getByText('Planner')).toBeTruthy()
+  expect(within(screen.getByRole('complementary', { name: 'Agents' })).getByText('Reviewer')).toBeTruthy()
+})
+
+it('supports arrow and boundary-key navigation across the room toolbar', async () => {
+  request.mockImplementation(async (_route, method) =>
+    method === 'groups.capabilities'
+      ? CANONICAL_GROUP_CAPABILITIES
+      : method === 'groups.state'
+        ? { room: { name: 'Keyboard room', members: [] }, driver_status: {} }
+        : method === 'groups.log' ? { events: [] } : {}
+  )
+
+  render(<CanonicalGroupWorkspace binding={{ connectionId: 'local', profile: 'team', roomId: 'keyboard' }} />)
+  const chat = await screen.findByRole('tab', { name: 'Chat' })
+  fireEvent.keyDown(chat, { key: 'ArrowRight' })
+  const agents = screen.getByRole('tab', { name: 'Agents' })
+  expect(agents.getAttribute('aria-selected')).toBe('true')
+  expect(window.document.activeElement).toBe(agents)
+
+  fireEvent.keyDown(agents, { key: 'End' })
+  const usage = screen.getByRole('tab', { name: 'Usage' })
+  expect(usage.getAttribute('aria-selected')).toBe('true')
+  expect(window.document.activeElement).toBe(usage)
+
+  fireEvent.keyDown(usage, { key: 'ArrowRight' })
+  expect(chat.getAttribute('aria-selected')).toBe('true')
+  expect(window.document.activeElement).toBe(chat)
+})
+
+it('opens real subagent controls and member usage from the room toolbar', async () => {
+  const members = [{ member_id: 'planner', profile: 'planning', handle: 'planner', display_name: 'Planner' }]
+  request.mockImplementation(async (_route, method, params) => {
+    if (method === 'groups.capabilities') {return CANONICAL_GROUP_CAPABILITIES}
+    if (method === 'groups.state') {return { room: { name: 'Metered room', members }, driver_status: {} }}
+    if (method === 'groups.log') {return { events: [] }}
+    if (method === 'groups.member.observe') {
+      return { member_id: 'planner', supported: true, session_exists: true,
+        subagents: [{ subagent_id: 'child-1', goal: 'Inspect the failing run', status: 'running', model: 'fixture', accepting_steer: true }],
+        usage: { input_tokens: 120, output_tokens: 30, total_tokens: 150 },
+        cost: { actual_cost_usd: 0.002, estimated_cost_usd: null, status: 'actual', source: 'provider' } }
+    }
+    if (method === 'groups.subagent.control' && params?.action === 'stop') {
+      return { found: true, subagent_id: 'child-1' }
+    }
+    return { status: 'queued', subagent_id: 'child-1', text: 'Check the timeout path' }
+  })
+
+  render(<CanonicalGroupWorkspace binding={{ connectionId: 'local', profile: 'team', roomId: 'metered' }} />)
+  fireEvent.click(await screen.findByRole('tab', { name: 'Subagents' }))
+
+  expect(await screen.findByText('Inspect the failing run')).toBeTruthy()
+  fireEvent.change(screen.getByRole('textbox', { name: 'Steer child-1' }), { target: { value: 'Check the timeout path' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Send direction to child-1' }))
+  await waitFor(() => expect(request.mock.calls.some(call => call[1] === 'groups.subagent.control')).toBe(true))
+  expect(request.mock.calls.find(call => call[1] === 'groups.subagent.control')?.[2]).toMatchObject({
+    action: 'steer', member_id: 'planner', subagent_id: 'child-1', text: 'Check the timeout path'
+  })
+  await waitFor(() => expect((screen.getByRole('textbox', { name: 'Steer child-1' }) as HTMLInputElement).value).toBe(''))
+
+  fireEvent.click(screen.getByRole('button', { name: 'Stop child-1' }))
+  await waitFor(() => expect(request.mock.calls.filter(call =>
+    call[1] === 'groups.subagent.control' && call[2]?.action === 'stop'
+  )).toHaveLength(1))
+  expect(screen.queryByRole('alert')).toBeNull()
+
+  fireEvent.click(screen.getByRole('tab', { name: 'Usage' }))
+  const meter = await screen.findByRole('region', { name: 'Usage' })
+  expect(within(meter).getByText('150')).toBeTruthy()
+  expect(within(meter).getByText('Total cost').parentElement?.textContent).toContain('Actual $0.002')
+  expect(screen.getAllByText('Actual $0.002')).toHaveLength(2)
+})
+
+it('retains a steer draft when the gateway rejects the action', async () => {
+  const members = [{ member_id: 'planner', profile: 'planning', handle: 'planner', display_name: 'Planner' }]
+  request.mockImplementation(async (_route, method) => {
+    if (method === 'groups.capabilities') {return CANONICAL_GROUP_CAPABILITIES}
+    if (method === 'groups.state') {return { room: { name: 'Rejected steer', members }, driver_status: {}}}
+    if (method === 'groups.log') {return { events: [] }}
+    if (method === 'groups.member.observe') {
+      return { member_id: 'planner', supported: true, session_exists: true,
+        subagents: [{ subagent_id: 'child-1', goal: 'Worker', status: 'running', accepting_steer: true }] }
+    }
+    if (method === 'groups.subagent.control') {
+      return { status: 'rejected', subagent_id: 'child-1', text: 'Not accepting directions' }
+    }
+    return {}
+  })
+
+  render(<CanonicalGroupWorkspace binding={{ connectionId: 'local', profile: 'team', roomId: 'rejected-steer' }} />)
+  fireEvent.click(await screen.findByRole('tab', { name: 'Subagents' }))
+  const draft = await screen.findByRole('textbox', { name: 'Steer child-1' })
+  fireEvent.change(draft, { target: { value: 'Please retry this step' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Send direction to child-1' }))
+
+  await waitFor(() => expect(request.mock.calls.some(call => call[1] === 'groups.subagent.control')).toBe(true))
+  expect((draft as HTMLInputElement).value).toBe('Please retry this step')
+  expect(screen.queryByRole('alert')).not.toBeNull()
+})
+
+it('reports a stop that the gateway did not find as unconfirmed', async () => {
+  const members = [{ member_id: 'planner', profile: 'planning', handle: 'planner', display_name: 'Planner' }]
+  request.mockImplementation(async (_route, method) => {
+    if (method === 'groups.capabilities') {return CANONICAL_GROUP_CAPABILITIES}
+    if (method === 'groups.state') {return { room: { name: 'Missing child', members }, driver_status: {}}}
+    if (method === 'groups.log') {return { events: [] }}
+    if (method === 'groups.member.observe') {
+      return { member_id: 'planner', supported: true, session_exists: true,
+        subagents: [{ subagent_id: 'child-1', goal: 'Worker', status: 'running' }] }
+    }
+    if (method === 'groups.subagent.control') {return { found: false, subagent_id: 'child-1' }}
+    return {}
+  })
+
+  render(<CanonicalGroupWorkspace binding={{ connectionId: 'local', profile: 'team', roomId: 'missing-child' }} />)
+  fireEvent.click(await screen.findByRole('tab', { name: 'Subagents' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Stop child-1' }))
+
+  await waitFor(() => expect(request.mock.calls.some(call => call[1] === 'groups.subagent.control')).toBe(true))
+  expect(screen.queryByRole('alert')).not.toBeNull()
+})
+
+it('hides member views when a legacy gateway does not advertise member observation', async () => {
+  const legacyCapabilities = {
+    ...CANONICAL_GROUP_CAPABILITIES,
+    methods: CANONICAL_GROUP_CAPABILITIES.methods.filter(method =>
+      method !== 'groups.member.observe' && method !== 'groups.subagent.control')
+  }
+  request.mockImplementation(async (_route, method) =>
+    method === 'groups.capabilities'
+      ? legacyCapabilities
+      : method === 'groups.state'
+        ? { room: { name: 'Legacy room', members: [] }, driver_status: {} }
+        : method === 'groups.log' ? { events: [] } : {}
+  )
+
+  render(<CanonicalGroupWorkspace binding={{ connectionId: 'local', profile: 'team', roomId: 'legacy' }} />)
+
+  const toolbar = await screen.findByRole('tablist', { name: 'Group chat options' })
+  await waitFor(() => expect(within(toolbar).getAllByRole('tab').map(tab => tab.textContent)).toEqual(['Chat', 'Agents']))
+  expect(request.mock.calls.some(call => call[1] === 'groups.member.observe')).toBe(false)
+})
+
+it('keeps subagent controls hidden and reports unavailable usage honestly when the gateway omits data', async () => {
+  const members = [{ member_id: 'planner', profile: 'planning', handle: 'planner', display_name: 'Planner' }]
+  const observationOnly = {
+    ...CANONICAL_GROUP_CAPABILITIES,
+    methods: CANONICAL_GROUP_CAPABILITIES.methods.filter(method => method !== 'groups.subagent.control')
+  }
+  request.mockImplementation(async (_route, method) => {
+    if (method === 'groups.capabilities') {return observationOnly}
+    if (method === 'groups.state') {return { room: { name: 'Partial meter', members }, driver_status: {}}}
+    if (method === 'groups.log') {return { events: [] }}
+    if (method === 'groups.member.observe') {
+      return { member_id: 'planner', supported: true, session_exists: true,
+        subagents: [{ subagent_id: 'child-1', goal: 'Worker', status: 'running', accepting_steer: true }],
+        usage: { input_tokens: 120 },
+        cost: { actual_cost_usd: null, estimated_cost_usd: null, status: 'unavailable', source: null } }
+    }
+    return {}
+  })
+
+  render(<CanonicalGroupWorkspace binding={{ connectionId: 'local', profile: 'team', roomId: 'partial' }} />)
+  fireEvent.click(await screen.findByRole('tab', { name: 'Subagents' }))
+  await screen.findByText('Worker')
+  expect(screen.queryByRole('textbox', { name: 'Steer child-1' })).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Stop child-1' })).toBeNull()
+  expect(request.mock.calls.some(call => call[1] === 'groups.subagent.control')).toBe(false)
+
+  fireEvent.click(screen.getByRole('tab', { name: 'Usage' }))
+  const meter = await screen.findByRole('region', { name: 'Usage' })
+  expect(within(meter).getByText('Input tokens').parentElement?.textContent).toContain('120')
+  expect(within(meter).getAllByText('Not reported').length).toBeGreaterThanOrEqual(2)
+  expect(screen.getAllByText('Cost not reported')).toHaveLength(2)
+})
+
+it('does not label a failed local observation as a remote member', async () => {
+  const members = [{ member_id: 'planner', profile: 'planning', handle: 'planner', display_name: 'Planner' }]
+  request.mockImplementation(async (_route, method) => {
+    if (method === 'groups.capabilities') {return CANONICAL_GROUP_CAPABILITIES}
+    if (method === 'groups.state') {return { room: { name: 'Transient observation failure', members }, driver_status: {}}}
+    if (method === 'groups.log') {return { events: [] }}
+    if (method === 'groups.member.observe') {throw new Error('temporary local gateway failure')}
+    return {}
+  })
+
+  render(<CanonicalGroupWorkspace binding={{ connectionId: 'local', profile: 'team', roomId: 'transient-failure' }} />)
+  fireEvent.click(await screen.findByRole('tab', { name: 'Usage' }))
+
+  expect(await screen.findByText(CANONICAL_GROUP_LOCALES.en.memberDataUnavailable)).toBeTruthy()
+  expect(screen.queryByText(CANONICAL_GROUP_LOCALES.en.remoteUsageUnavailable)).toBeNull()
+})
+
+it('keeps the last good member reading, aged, across failed polls', async () => {
+  vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] })
+  vi.setSystemTime(new Date(1_700_000_000_000))
+  const members = [{ member_id: 'planner', profile: 'planning', handle: 'planner', display_name: 'Planner' }]
+  let failing = false
+  request.mockImplementation(async (_route, method) => {
+    if (method === 'groups.capabilities') {return CANONICAL_GROUP_CAPABILITIES}
+    if (method === 'groups.state') {return { room: { name: 'Stale meter', members }, driver_status: {}}}
+    if (method === 'groups.log') {return { events: [] }}
+    if (method === 'groups.member.observe') {
+      if (failing) {throw new Error('temporary local gateway failure')}
+      return { member_id: 'planner', supported: true, session_exists: true, subagents: [],
+        usage: { input_tokens: 120, output_tokens: 30, total_tokens: 150 },
+        cost: { actual_cost_usd: 0.002, estimated_cost_usd: null, status: 'actual', source: 'provider' } }
+    }
+    return {}
+  })
+
+  render(<CanonicalGroupWorkspace binding={{ connectionId: 'local', profile: 'team', roomId: 'stale-meter' }} />)
+  fireEvent.click(await screen.findByRole('tab', { name: 'Usage' }))
+  const meter = () => within(screen.getByRole('region', { name: 'Usage' }))
+  await vi.waitFor(() => expect(meter().getByText('150')).toBeTruthy())
+  expect(screen.queryByText(CANONICAL_GROUP_LOCALES.en.memberDataUnavailable)).toBeNull()
+
+  failing = true
+  await act(async () => { await vi.advanceTimersByTimeAsync(5000) })
+
+  // The reading is still shown; it is now flagged with how long ago it was last good.
+  expect(meter().getByText('150')).toBeTruthy()
+  expect(screen.queryByText(CANONICAL_GROUP_LOCALES.en.memberDataUnavailable)).toBeNull()
+  expect(screen.getByText('Last known data · updated 0s ago')).toBeTruthy()
+
+  // A second failure keeps the same reading and ages it rather than resetting or erasing it.
+  await act(async () => { await vi.advanceTimersByTimeAsync(5000) })
+  expect(meter().getByText('150')).toBeTruthy()
+  expect(screen.getByText('Last known data · updated 5s ago')).toBeTruthy()
+})
+
+it('never opens a second member poll while one is still in flight', async () => {
+  vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] })
+  const members = [{ member_id: 'planner', profile: 'planning', handle: 'planner', display_name: 'Planner' }]
+  const pending: Array<() => void> = []
+  let observeCalls = 0
+  request.mockImplementation(async (_route, method) => {
+    if (method === 'groups.capabilities') {return CANONICAL_GROUP_CAPABILITIES}
+    if (method === 'groups.state') {return { room: { name: 'Overlap', members }, driver_status: {}}}
+    if (method === 'groups.log') {return { events: [] }}
+    if (method === 'groups.member.observe') {
+      observeCalls += 1
+      await new Promise<void>(resolve => pending.push(resolve))
+      return { member_id: 'planner', supported: true, session_exists: true, subagents: [], usage: { total_tokens: 5 } }
+    }
+    return {}
+  })
+
+  render(<CanonicalGroupWorkspace binding={{ connectionId: 'local', profile: 'team', roomId: 'overlap' }} />)
+  fireEvent.click(await screen.findByRole('tab', { name: 'Usage' }))
+  await vi.waitFor(() => expect(observeCalls).toBe(1))
+
+  // Two ticks pass with the first request unanswered: no second batch is opened.
+  await act(async () => { await vi.advanceTimersByTimeAsync(10_000) })
+  expect(observeCalls).toBe(1)
+
+  // Settle it: the next tick opens exactly one more batch.
+  await act(async () => { for (const resolve of pending.splice(0)) {resolve()}; await vi.advanceTimersByTimeAsync(0) })
+  await act(async () => { await vi.advanceTimersByTimeAsync(5000) })
+  expect(observeCalls).toBe(2)
+})
+
+it('does not turn empty counters or a zero-token estimate into free usage', async () => {
+  const members = [{ member_id: 'planner', profile: 'planning', handle: 'planner', display_name: 'Planner' }]
+  request.mockImplementation(async (_route, method) => {
+    if (method === 'groups.capabilities') {return CANONICAL_GROUP_CAPABILITIES}
+    if (method === 'groups.state') {return { room: { name: 'Unknown meter', members }, driver_status: {}}}
+    if (method === 'groups.log') {return { events: [] }}
+    if (method === 'groups.member.observe') {
+      return { member_id: 'planner', supported: true, session_exists: true,
+        subagents: [],
+        usage: { input_tokens: 0, output_tokens: 0, total_tokens: 0, api_calls: 1 },
+        cost: { actual_cost_usd: null, estimated_cost_usd: 0, status: 'estimated', source: 'local' } }
+    }
+    return {}
+  })
+
+  render(<CanonicalGroupWorkspace binding={{ connectionId: 'local', profile: 'team', roomId: 'unknown-meter' }} />)
+  fireEvent.click(await screen.findByRole('tab', { name: 'Usage' }))
+  const meter = await screen.findByRole('region', { name: 'Usage' })
+  await screen.findByText('API calls')
+
+  expect(within(meter).getAllByText('Not reported')).toHaveLength(3)
+  expect(screen.getAllByText('Not reported')).toHaveLength(6)
+  expect(screen.getAllByText('Cost not reported')).toHaveLength(2)
+})
+
 it('shows which bots are working, and still says the group is working on a gateway without member activity', async () => {
   const members = [
     { member_id: 'ops', profile: 'ops', handle: 'ops', display_name: 'Ops' },
@@ -285,7 +590,8 @@ it('shows which bots are working, and still says the group is working on a gatew
   )
   const view = render(<CanonicalGroupWorkspace binding={{ connectionId: 'local', profile: 'team', roomId: 'busy' }} />)
   await waitFor(() => expect(screen.getByRole('status').textContent).toBe('Working: Ops'))
-  const phase = (name: string) => screen.getByText(name).closest('li')?.getAttribute('data-phase')
+  const memberList = screen.getByRole('list', { name: 'Members' })
+  const phase = (name: string) => within(memberList).getByText(name).closest('li')?.getAttribute('data-phase')
   expect([phase('Ops'), phase('QA')]).toEqual(['working', 'queued'])
 
   // The same mounted room clears both indicators on its next poll once the turn settles.
@@ -452,7 +758,7 @@ it('@-completes room members with the exact handle the gateway resolves', async 
       roomReads([{ member_id: 'm1', profile: 'ops', handle: 'ops-2', display_name: 'Ops Bot' }])(method) ?? {}
   )
   render(<CanonicalGroupWorkspace binding={{ connectionId: 'local', profile: 'team', roomId: 'mentions' }} />)
-  await screen.findByText('Ops Bot')
+  await screen.findAllByText('Ops Bot')
   await waitFor(() => expect((screen.getByRole('textbox') as HTMLTextAreaElement).disabled).toBe(false))
   fireEvent.change(screen.getByRole('textbox'), { target: { value: '@' } })
   expect(screen.getByText('@everyone')).toBeTruthy()

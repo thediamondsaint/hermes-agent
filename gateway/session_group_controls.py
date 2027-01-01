@@ -31,6 +31,8 @@ GROUP_METHODS = {
     'groups.continue': 'session:control',
     'groups.retry': 'session:control',
     'groups.discard': 'session:control',
+    'groups.member.observe': 'session:read',
+    'groups.subagent.control': 'session:control',
     'groups.approve': 'session:approve',
     'groups.peer.register': 'session:control',
     'groups.peer.invite': 'session:operator',
@@ -54,6 +56,8 @@ _FIELDS = {
     'groups.continue': {'room_id', 'discussion_event_id'},
     'groups.retry': {'room_id', 'member_id', 'task_id', 'execution_generation'},
     'groups.discard': {'room_id', 'member_id', 'task_id', 'execution_generation'},
+    'groups.member.observe': {'room_id', 'member_id'},
+    'groups.subagent.control': {'room_id', 'member_id', 'subagent_id', 'action', 'text'},
     'groups.approve': {'room_id', 'member_id', 'task_id', 'execution_generation',
                        'choice', 'request_id'},
     'groups.peer.register': {'room_id', 'member_id', 'target_url', 'target_profile', 'grant', 'catalog'},
@@ -222,6 +226,27 @@ def _group(authority, actor, method, params, *, host_scope=False):
         from gateway.session_hosted_attachments import upload, download
         handler = upload if method == 'groups.attachment.upload' else download
         return handler(service, actor, params)
+    if method in {'groups.member.observe', 'groups.subagent.control'}:
+        if service is None or not params.get('room_id'):
+            raise AuthorityRefusal('runtime_coordination_required')
+        member_id = params.get('member_id')
+        if not isinstance(member_id, str) or not member_id:
+            raise AuthorityRefusal('invalid_params')
+        if method == 'groups.member.observe':
+            return service.inspect_member(params['room_id'], member_id)
+        action, subagent_id = params.get('action'), params.get('subagent_id')
+        if action not in {'steer', 'stop'} or not isinstance(subagent_id, str) or not subagent_id:
+            raise AuthorityRefusal('invalid_params')
+        text = params.get('text')
+        if (action == 'steer' and (not isinstance(text, str) or not text.strip())) or (action == 'stop' and text is not None):
+            raise AuthorityRefusal('invalid_params')
+        if action == 'steer':
+            # The same UTF-8 byte bound the hosted composer's own text obeys, so a steer can never
+            # forward a payload larger than a room message a person could type.
+            from gateway.hosted_room_discussion import MAX_USER_TEXT_BYTES
+            if len(text.encode('utf-8')) > MAX_USER_TEXT_BYTES:
+                raise AuthorityRefusal('invalid_params')
+        return service.control_member_subagent(params['room_id'], member_id, subagent_id, action, text)
     if method in execution_methods:
         if service is None:
             if method == 'groups.send':
@@ -252,11 +277,16 @@ def _group(authority, actor, method, params, *, host_scope=False):
         # The roster groups.create will accept from THIS caller, so a picker never offers a bot
         # (parked, retiring, a sibling a profile-bound socket cannot seat) that create refuses.
         homes, refused = member_roster(authority, siblings=host_scope)
+        member_methods = {'groups.member.observe', 'groups.subagent.control'}
+        methods = list(GROUP_METHODS)
+        if service is None or not all(callable(getattr(service, name, None)) for name in (
+                'inspect_member', 'control_member_subagent')):
+            methods = [name for name in methods if name not in member_methods]
         return {'protocol_version': rooms.PROTOCOL_VERSION, 'driver': service is not None,
                 'persistent_process': True, 'authority_gateway_id': gateway_id,
                 'room_link': room_link(authority),
-                'features': ['room_identity', 'monotonic_log', 'replayable_disband', 'peer_renewal_horizon'],
-                'methods': list(GROUP_METHODS), 'max_log_limit': rooms.MAX_LOG_LIMIT,
+                'features': ['room_identity', 'monotonic_log', 'idempotent_send', 'replayable_disband', 'peer_renewal_horizon'],
+                'methods': methods, 'max_log_limit': rooms.MAX_LOG_LIMIT,
                 'seatable_profiles': sorted(name for name in homes if name not in refused)}
 
     def listing():

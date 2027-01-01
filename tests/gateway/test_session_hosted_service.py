@@ -77,6 +77,59 @@ def test_bindings_with_no_owned_rooms_skip_the_room_list_read(tmp_path, monkeypa
         db.close()
 
 
+def test_group_member_observation_and_subagent_control_stay_on_seated_local_member(hosted_owner, monkeypatch):
+    from pathlib import Path
+
+    from gateway import session_ancillary
+    from gateway.session_hosted_service import CanonicalHostedRoomService
+    from gateway.session_local_recovery import local_adapter
+
+    authority, loop, principal, _ = hosted_owner
+    authority.runner._adapter_for_source = lambda source: local_adapter(authority)
+    service = CanonicalHostedRoomService(authority, loop)
+    monkeypatch.setattr(service, 'profile_homes', lambda: {'default': Path(authority.profile_id)})
+    service.insert_room(room_id='room', name='Room', owner=principal.subject, members=[
+        {'member_id': 'local-member', 'profile': 'default', 'handle': 'local'},
+        {'member_id': 'remote-member', 'profile': 'remote', 'handle': 'remote', 'target': {
+            'kind': 'peer', 'installation_id': 'peer-installation', 'profile': 'remote',
+            'peer_id': 'peer', 'capability_digest': 'a' * 64}},
+    ])
+
+    binding = service.bindings()[0]
+    rpc = service._resolve_member_transport(binding, {'payload': {
+        'target_member_id': 'local-member', 'target_profile': 'default'}})
+    session_id = rpc.create(profile='default', title='Group: room', source='bot_room')['session_id']
+    observation = service.inspect_member('room', 'local-member')
+    assert observation['supported'] is True
+    assert observation['session_exists'] is True
+    assert isinstance(observation['usage'], dict)
+
+    remote = service.inspect_member('room', 'remote-member')
+    assert remote == {'member_id': 'remote-member', 'supported': False, 'session_exists': False,
+                      'subagents': [], 'usage': None, 'cost': None}
+
+    seen = []
+
+    async def capture(connection, ref, params, *, steer):
+        seen.append((ref.session_id, params, steer))
+        # The real receipts: a steer answers its queued status and text; a stop answers found.
+        return ({'subagent_id': params['subagent_id'], 'status': 'queued', 'text': params['text']}
+                if steer else {'subagent_id': params['subagent_id'], 'found': True})
+
+    monkeypatch.setattr(session_ancillary, 'subagent_control', capture)
+    assert service.control_member_subagent('room', 'local-member', 'child', 'steer', 'Continue narrowly') == \
+        {'subagent_id': 'child', 'status': 'queued', 'text': 'Continue narrowly'}
+    assert service.control_member_subagent('room', 'local-member', 'child', 'stop') == \
+        {'subagent_id': 'child', 'found': True}
+    assert seen == [(session_id, {'session_id': session_id, 'subagent_id': 'child',
+                                  'text': 'Continue narrowly'}, True),
+                    (session_id, {'session_id': session_id, 'subagent_id': 'child'}, False)]
+    with pytest.raises(AuthorityRefusal, match='permission_denied'):
+        service.control_member_subagent('room', 'remote-member', 'child', 'stop')
+    with pytest.raises(AuthorityRefusal, match='permission_denied'):
+        service.control_member_subagent('room', 'not-seated', 'child', 'stop')
+
+
 def test_private_hosted_policy_restores_without_public_source_admission(tmp_path):
     from dataclasses import asdict, replace
     from gateway.session_policy import build_policy, restore_policy

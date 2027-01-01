@@ -47,6 +47,31 @@ def _list_all(authority, *, host_scope=True, **params):
     return asyncio.run(connection.dispatch({'id': 'r', 'method': 'groups.list_all', 'params': params}))
 
 
+def _capabilities(authority, *, host_scope=True):
+    identity = {'user_id': 'reader', 'capabilities': ['session:read']}
+    if host_scope:
+        identity['profile_scope'] = 'host'
+    connection = AuthorityConnection(authority, object(), identity)
+    return asyncio.run(connection.dispatch({'id': 'r', 'method': 'groups.capabilities', 'params': {}}))
+
+
+def test_capabilities_advertise_only_member_controls_when_the_hosted_service_can_run_them(group_host):
+    primary, _ = group_host
+
+    legacy = _capabilities(primary)
+    assert 'result' in legacy, legacy
+    assert {'room_identity', 'monotonic_log', 'idempotent_send'} <= set(legacy['result']['features'])
+    assert {'groups.member.observe', 'groups.subagent.control'}.isdisjoint(legacy['result']['methods'])
+
+    primary.hosted_room_service = SimpleNamespace(
+        placement='profile', store=primary.persistence,
+        runtime=SimpleNamespace(status=lambda: {'running': True, 'stopping': False}),
+        authorize_room=lambda *_: True,
+        inspect_member=lambda *_: {}, control_member_subagent=lambda *_: {})
+    capable = _capabilities(primary)
+    assert {'groups.member.observe', 'groups.subagent.control'} <= set(capable['result']['methods'])
+
+
 def test_lists_rooms_from_both_served_profiles(group_host):
     primary, sibling = group_host
     _room(primary, 'first')

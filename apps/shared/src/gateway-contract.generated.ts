@@ -1930,6 +1930,51 @@ export interface RoomAuthority {
   gateway_id: string
   epoch: number
 }
+export interface GroupsMemberObserveParams {
+  profile?: string | null
+  room_id: string
+  member_id: string
+}
+export interface GroupsMemberObserveResult {
+  member_id: string
+  supported: boolean
+  session_exists: boolean
+  subagents: Record<string, unknown>[]
+  usage?: Record<string, unknown> | null
+  cost?: Record<string, unknown> | null
+}
+/** The ``groups.subagent.control`` request, discriminated on ``action``: a ``steer`` carries its ``text``, a ``stop`` carries none. An unknown key, a missing required field, or the other action's field (``text`` on a stop, no ``text`` on a steer) is refused before any handler runs. */
+export type GroupsSubagentControlParams = GroupsSubagentSteerParams | GroupsSubagentStopParams
+/** Steer one exact active child of a seated local member: the action names ``steer`` and carries the direction ``text`` (non-empty); a stop carries none. */
+export interface GroupsSubagentSteerParams {
+  profile?: string | null
+  room_id: string
+  member_id: string
+  subagent_id: string
+  action: 'steer'
+  text: string
+}
+/** Stop one exact child of a seated local member: the action names ``stop`` and carries no text. */
+export interface GroupsSubagentStopParams {
+  profile?: string | null
+  room_id: string
+  member_id: string
+  subagent_id: string
+  action: 'stop'
+}
+/** The action's exact receipt, one shape per action: a steer's ack carries ``status`` and the confirmed ``text``; a stop's ack carries ``found``. The other action's fields are refused, so no receipt can be read as the wrong action's success. */
+export type GroupsSubagentControlResult = GroupsSubagentSteerAck | GroupsSubagentStopAck
+/** A steer's receipt: ``queued`` when the exact child accepted the direction, else ``rejected``. */
+export interface GroupsSubagentSteerAck {
+  subagent_id: string
+  status: 'queued' | 'rejected'
+  text: string
+}
+/** A stop's receipt: ``found`` says whether the exact child was live to stop. */
+export interface GroupsSubagentStopAck {
+  subagent_id: string
+  found: boolean
+}
 export interface GroupsDisbandParams {
   profile?: string | null
   room_id: string
@@ -7322,6 +7367,8 @@ export interface RpcMethods {
   'groups.list_all': { params: GroupsListParams; result: GroupsListAllResult }
   /** A monotonic room-log delta after since_seq, bounded by count and page bytes. */
   'groups.log': { params: GroupsLogParams; result: GroupsLogResult }
+  /** Forward a seated room member's subagents, cumulative token usage and reported cost to its owning gateway. */
+  'groups.member.observe': { params: GroupsMemberObserveParams; result: GroupsMemberObserveResult }
   /** Replace the local roster of an idle hosted room while preserving the room and its history. */
   'groups.members.update': { params: GroupsMembersUpdateParams; result: GroupsRenameResult }
   /** Mint one target-issued room/profile grant for a prospective room home. */
@@ -7346,6 +7393,8 @@ export interface RpcMethods {
   'groups.state': { params: GroupsStateParams; result: GroupsStateResult }
   /** Durably cancel queued or running work for one hosted room. */
   'groups.stop': { params: GroupsStopParams; result: GroupsStopResult }
+  /** Forward a steer or stop action to one exact active child of one seated room member. */
+  'groups.subagent.control': { params: GroupsSubagentControlParams; result: GroupsSubagentControlResult }
   /** Fail a not-yet-claimed handoff (client poll timeout); CAS against the watcher. */
   'handoff.fail': { params: HandoffFailParams; result: HandoffFailResult }
   /** Queue a handoff to a messaging platform's home channel; the gateway watcher claims it. */
@@ -7800,6 +7849,7 @@ export const RPC_METHODS = [
   'groups.list',
   'groups.list_all',
   'groups.log',
+  'groups.member.observe',
   'groups.members.update',
   'groups.peer.invite',
   'groups.peer.register',
@@ -7812,6 +7862,7 @@ export const RPC_METHODS = [
   'groups.send',
   'groups.state',
   'groups.stop',
+  'groups.subagent.control',
   'handoff.fail',
   'handoff.request',
   'handoff.state',
@@ -8038,6 +8089,8 @@ export interface CanonicalRpcMethods {
   'groups.discard': { params: GroupsDiscardParams; result: GroupsDiscardResult }
   /** Host scoped: list visible rooms across served local profiles, most recently changed first. */
   'groups.list_all': { params: GroupsListParams; result: GroupsListAllResult }
+  /** Read one seated local member's real subagents, cumulative token counters and reported cost. */
+  'groups.member.observe': { params: GroupsMemberObserveParams; result: GroupsMemberObserveResult }
   /** Operator only: mint one room grant for a member of another gateway's room. */
   'groups.peer.invite': { params: CanonicalGroupsPeerInviteParams; result: GroupsPeerInviteResult }
   /** Bind a target grant to the room's pinned peer member after a live scoped probe. */
@@ -8045,6 +8098,8 @@ export interface CanonicalRpcMethods {
   /** Operator only: revoke one grant this gateway issued, by its exact room scope. */
   'groups.peer.revoke': { params: CanonicalGroupsPeerRevokeParams; result: GroupsPeerRevokeResult }
   'groups.retry': { params: CanonicalRoomAttemptParams; result: GroupsRetryResult }
+  /** Steer or stop one exact active child of one seated local room member. */
+  'groups.subagent.control': { params: GroupsSubagentControlParams; result: GroupsSubagentControlResult }
   'image.attach_bytes': { params: ImageAttachBytesParams; result: CanonicalAttachedImageResult }
   /** The owning profile's Inbox: cron run sessions filed by deliver=inbox, newest first. */
   'inbox.list': { params: InboxListParams; result: InboxListResult }
@@ -8135,10 +8190,12 @@ export const CANONICAL_RPC_METHODS = [
   'groups.create',
   'groups.discard',
   'groups.list_all',
+  'groups.member.observe',
   'groups.peer.invite',
   'groups.peer.register',
   'groups.peer.revoke',
   'groups.retry',
+  'groups.subagent.control',
   'image.attach_bytes',
   'inbox.list',
   'inbox.read',

@@ -383,3 +383,63 @@ def test_history_read_during_a_room_session_delete_is_not_found(hosted_owner, mo
         return await deletes[0]
     asyncio.run_coroutine_threadsafe(deleted(), loop).result(10)
     assert sid not in authority.sessions
+
+
+def test_group_room_member_observation_returns_real_session_usage_and_cost(hosted_owner):
+    from gateway.session_hosted_rpc import HostedRoomAuthorityRPC
+    from gateway.session_local_recovery import local_adapter
+    authority, loop, principal, _ = hosted_owner
+    authority.runner._adapter_for_source = lambda source: local_adapter(authority)
+    rpc = HostedRoomAuthorityRPC(authority, loop, room_id='room', member_id='member', profile='default',
+                                 principal=principal, authorize=lambda *args: True)
+    coords = dict(profile='default', source='bot_room')
+    session_id = rpc.create(**coords, title='Group: room')['session_id']
+
+    observed = rpc.observe(**coords, session_id=session_id)
+
+    assert isinstance(observed['subagents'], list)
+    assert isinstance(observed['usage'], dict)
+    assert 'input_tokens' in observed['usage']
+    assert 'output_tokens' in observed['usage']
+    assert set(observed['cost']) == {'actual_cost_usd', 'estimated_cost_usd', 'status', 'source'}
+
+
+def test_room_subagent_controls_forward_only_the_bound_session_and_exact_child(hosted_owner, monkeypatch):
+    from gateway import session_ancillary
+    from gateway.session_hosted_rpc import HostedRoomAuthorityRPC
+
+    authority, loop, principal, _ = hosted_owner
+    authorize_calls = []
+
+    def authorize(operation, task, generation):
+        authorize_calls.append(operation)
+        return True
+
+    rpc = HostedRoomAuthorityRPC(
+        authority, loop, room_id='room', member_id='member', profile='default', principal=principal,
+        authorize=authorize)
+    coordinates = {'profile': 'default', 'source': 'bot_room'}
+    session_id = rpc.create(**coordinates, title='Group: room')['session_id']
+    authorize_calls.clear()
+    forwarded = []
+
+    async def capture(connection, ref, params, *, steer):
+        forwarded.append((connection.actor, ref.session_id, params, steer))
+        # The real receipts: a steer answers its queued status and text; a stop answers found.
+        return ({'subagent_id': params['subagent_id'], 'status': 'queued', 'text': params['text']}
+                if steer else {'subagent_id': params['subagent_id'], 'found': True})
+
+    monkeypatch.setattr(session_ancillary, 'subagent_control', capture)
+
+    assert rpc.subagent_control(**coordinates, session_id=session_id, action='steer',
+                                subagent_id='child-exact', text='Keep the scope narrow') == \
+        {'subagent_id': 'child-exact', 'status': 'queued', 'text': 'Keep the scope narrow'}
+    assert rpc.subagent_control(**coordinates, session_id=session_id, action='stop',
+                                subagent_id='child-exact') == {'subagent_id': 'child-exact', 'found': True}
+
+    assert authorize_calls == ['subagent_control', 'subagent_control']
+    assert forwarded == [
+        (principal, session_id,
+         {'session_id': session_id, 'subagent_id': 'child-exact', 'text': 'Keep the scope narrow'}, True),
+        (principal, session_id, {'session_id': session_id, 'subagent_id': 'child-exact'}, False),
+    ]
