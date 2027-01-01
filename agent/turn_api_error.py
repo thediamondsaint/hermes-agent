@@ -22,6 +22,7 @@ from agent.codex_persistent_turn import (
 from agent.error_classifier import RETRYABLE_CLIENT_REASONS, FailoverReason, _extract_status_code, classify_api_error
 from agent.post_fallback_transition import FallbackResume, activate_fallback_transition
 from agent.route_verdicts import count_failed_route_attempt, route_visit
+from agent.stream_delivery import note_cut_reply
 from agent.turn_retry_state import RouteAttemptTally
 from agent.turn_overflow import recover_from_overflow
 from agent.turn_failure_copy import _NONRETRYABLE_LABELS
@@ -71,6 +72,7 @@ def handle_api_error(
     preflight re-runs against the fallback's context window (#84733)."""
     _provider_overflow_recovery_pending = False
     failed_on_route = count_failed_route_attempt(agent, route_attempts)
+    note_cut_reply(agent)
 
     def _verdict(action: str, result: Optional[dict[str, Any]] = None) -> ApiErrorVerdict:
         if action == "return" and isinstance(result, dict) and result.get("failed"):
