@@ -124,6 +124,7 @@ while True:
 
 
 @pytest.mark.platforms("macos")
+@pytest.mark.live_system_guard_bypass  # signals only the launchd job this test loads under its own label
 def test_restart_over_a_changed_plist_lets_the_busy_gateway_finish(monkeypatch, tmp_path):
     """Real launchd: an update that changes the plist reloads it after the gateway's own exit,
     never by booting out a gateway that is still finishing its work."""
