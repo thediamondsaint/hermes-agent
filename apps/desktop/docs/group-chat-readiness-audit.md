@@ -12,7 +12,7 @@
 | Subagents | The member makes a real `delegate_task` call to create a held child. The UI sends `groups.subagent.control` steer and stop requests; the gateway returns queued/found receipts. | Pass on isolated gateway |
 | Appearance dialog | Electron interaction verifies the modal fits the viewport, its computed background is opaque, the overlay is not blurred, a dark shared Select menu opens, and choosing Aurora glow updates the transcript. A captured live Electron screenshot was visually inspected. | Pass |
 | Scroll treatment | Group-room roster/transcript and group-creation roster use the portal scrollbar style; the smoke checks the actual scrolling elements. | Pass |
-| Cold interactive startup | A fresh disposable source-built launch reached `waitForInteractive` and its shell after ~57s. One earlier fresh launch timed out after ~178s with the first-run setup surface visible; the latest run did not reproduce it, so startup variance remains an open reliability risk. | Mixed; needs repeatability |
+| Cold interactive startup | Three disposable cold-start observations are mixed: one diagnostic reached `waitForInteractive` after 56.8s; one full manual launch timed out after ~178s with setup visible; the latest full manual room launch failed after ~1.3m when the Electron context closed during `ensureRuntime` (`failedStage: prerequisites`). Setup reported it stopped during “System prerequisites” with “cancelled by user”; the actual cause is not established. | Fails repeatability gate; not release-ready |
 | Usage honesty | The scripted response reports no provider cost. The UI displays “Not reported” / “Cost not reported,” not invented zeroes. | Pass |
 | Dark-first startup | The fresh-profile, forced-light-OS probe previously passed in this fork; explicit Light/Auto choices remain supported. | Pass (prior regression probe) |
 
@@ -22,7 +22,7 @@ The current verification runs are recorded precisely:
 - Hermes-bots `ui-node` lane: **89 files / 780 tests total; 769 passed, 11 failed** in two untouched localization suites (`canonical-group-locales.test.ts` and `group-surface-locales.test.ts`). Those failures concern existing locale wording/coverage; this change did not modify locale files and does not claim that lane is green.
 - Focused pure theme test: **1 file / 4 passed**.
 - Desktop typecheck, oxlint and `git diff --check`: passed; oxlint reports 0 new warnings in the diff and 795 pre-existing warnings outside it.
-- Production renderer/Electron build: passed (17,522 Vite modules; non-blocking dependency/dynamic-import warnings). Isolated core Electron group-chat smoke: **1/1 passed in 40.9s**, including dialog/Select appearance, keyboard focus, room messaging, usage honesty, and exact subagent steer/stop receipts. A separate cold-start diagnostic passed the interactive gate in 56.8s; see the mixed startup result above.
+- Production renderer/Electron build: passed (17,522 Vite modules; non-blocking dependency/dynamic-import warnings). Isolated core Electron group-chat smoke: **1/1 passed in 41.5s**, including dialog/Select appearance, keyboard focus, room messaging, usage honesty, and exact subagent steer/stop receipts. A separate cold-start diagnostic passed the interactive gate in 56.8s; see the mixed startup result above.
 
 The Electron smoke uses a disposable Hermes home, disposable user-data directory and isolated loopback gateway. It does not call the user's provider or daily gateway.
 
@@ -37,9 +37,9 @@ The Electron smoke uses a disposable Hermes home, disposable user-data directory
 
 ## Readiness verdict
 
-**Source-built Desktop:** the tested group-chat path is runnable and the tested UI flow passes in isolation. It is suitable for continued local QA and review.
+**Source-built Desktop:** the focused group-chat flow is runnable and its isolated core Electron smoke passes, including the repaired dialog and scroll-surface checks. However, cold interactive startup did not pass the repeatability gate: the latest full manual launch closed during prerequisite bootstrap. Do not treat this source build as release-ready yet.
 
-**Not yet “100% live/ready” for other people:** the requested human invite, owner consent, cross-owner model changes and centrally coordinated delegation are design work only. Mobile parity, live-provider behavior/billing, and the installed signed app are not verified here. No claim is made that the official installation has this feature.
+**Not yet “100% live/ready” for other people:** the requested human invite, owner consent, cross-owner model changes and centrally coordinated delegation are design work only. Mobile parity, live-provider behavior/billing, and the installed signed app are not verified here. The bootstrap abort's initiating event is unknown; the harness captured the cancellation result but not enough evidence to establish why the app exited. No claim is made that the official installation has this feature.
 
 ## Before inviting real people
 
