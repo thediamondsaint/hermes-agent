@@ -6,6 +6,29 @@ from tests.fixtures.storage_seed import seed_session
 from tests.gateway.fixtures.storage_handles import close_storage_handles, storage_handle
 
 
+def test_a_compression_deferred_turn_is_not_a_failure():
+    """A lock-contended compression defer sets ``error`` to its guidance ("retry in a moment")
+    but ``failed`` False: it must settle ``completed`` and carry a non-error ``status``, so a
+    viewer shows the guidance instead of a bogus "Turn failed" card."""
+    from gateway.session_results import prepare_result
+    from gateway.session_settlement_recovery import completion_payload
+    value = {
+        'final_response': 'Context compression is already running for this session. Please retry in a moment.',
+        'messages': [], 'tools': [], 'api_calls': 0,
+        'error': 'Context compression is already running for this session. Please retry in a moment.',
+        'partial': True, 'completed': False, 'failed': False, 'compression_deferred': True,
+    }
+    outcome, stored = prepare_result({'admission_id': 'a', 'payload': {'text': 'hi'}},
+                                      value['final_response'], None, {'result': value, 'usage': {}})
+    assert outcome == 'completed'
+    assert not stored['result'].get('failed')
+    # The Desktop builds its failure card only on status 'error' (gateway-event/message-stream.ts).
+    payload = completion_payload({'admission_id': 'a', 'request_id': 'r', 'submission_ids': ['r']},
+                                 {'outcome': outcome}, value['final_response'], {'result': value})
+    assert payload['status'] != 'error'
+    assert 'error_surface' not in payload
+
+
 def test_result_survives_restart_without_reexecuting(tmp_path):
     from gateway.session_authority import admission_row
     from gateway.session_results import retain_result, admission_result

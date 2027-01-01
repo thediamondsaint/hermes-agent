@@ -379,6 +379,10 @@ def _commit_turn_history(
 def _result_status(result: dict) -> str:
     return (
         "interrupted" if result.get("interrupted")
+        # A compression-deferred turn carries guidance, not an error: report it as a completed
+        # turn so the surface shows the "retry in a moment" text instead of a "Turn failed" card
+        # (the gateway's own completion_payload does the same; the session is never reset).
+        else "complete" if result.get("compression_deferred")
         else "error" if result.get("error") else "complete")
 
 

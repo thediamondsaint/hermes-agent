@@ -69,6 +69,12 @@ def prepare_result(row, response, outcome, result=None):
     value = result['result']
     if value.get('interrupted'):
         outcome = 'interrupted'
+    elif value.get('compression_deferred'):
+        # A lock-contended compression defer sets ``error`` to its guidance ("retry in a
+        # moment") but ``failed`` False — the turn is over and the session is intact, so it is
+        # NOT a failure. Classifying it as ``failed`` here made ``completion_payload`` send
+        # ``status: 'error'`` and the Desktop render the guidance as a "Turn failed" card.
+        outcome = 'completed'
     elif value.get('failed') or value.get('error'):
         outcome = 'failed'
     if outcome in ('failed', 'interrupted'):
