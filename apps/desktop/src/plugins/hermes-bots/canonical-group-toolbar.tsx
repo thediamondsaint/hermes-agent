@@ -2,6 +2,8 @@ import { Codicon } from '@hermes/plugin-sdk'
 import { useEffect, useState } from 'react'
 
 import type { CanonicalGroupMessages } from './canonical-group-locales'
+import type { CanonicalGroupTheme } from './canonical-group-theme'
+import { CanonicalGroupThemeControl } from './canonical-group-theme-control'
 import { canonicalGroupRequest } from './canonical-groups'
 import type { CanonicalGroupBinding, CanonicalRoomMember } from './canonical-groups'
 import { RoomBotAvatar } from './group-room-avatar'
@@ -18,40 +20,46 @@ const viewLabel = (view: CanonicalGroupView, labels: CanonicalGroupMessages) => 
   usage: labels.usageView
 })[view]
 
-export function CanonicalGroupToolbar({ active, canObserveMembers, labels, onChange }: {
+export function CanonicalGroupToolbar({ active, appearance, canObserveMembers, labels, members = [], onAppearanceChange, onChange }: {
   active: CanonicalGroupView
+  appearance?: CanonicalGroupTheme
   canObserveMembers: boolean
   labels: CanonicalGroupMessages
+  members?: CanonicalRoomMember[]
+  onAppearanceChange?: (next: CanonicalGroupTheme) => void
   onChange: (view: CanonicalGroupView) => void
 }) {
   const views = canObserveMembers ? VIEWS : VIEWS.filter(view => view === 'chat' || view === 'agents')
 
-  return <nav aria-label={labels.optionsLabel} aria-orientation="horizontal" className="shrink-0 border-b border-(--ui-stroke-tertiary) px-3" data-group-options="" role="tablist">
-    {views.map(view => {
-      const selected = active === view
-      const icon = { chat: 'comment-discussion', agents: 'organization', subagents: 'account', usage: 'graph' }[view]
+  return <div className="flex min-h-11 shrink-0 items-center justify-between gap-2 border-b border-(--ui-stroke-tertiary) px-3">
+    <nav aria-label={labels.optionsLabel} aria-orientation="horizontal" className="min-w-0 flex-1" data-group-options="" role="tablist">
+      {views.map(view => {
+        const selected = active === view
+        const icon = { chat: 'comment-discussion', agents: 'organization', subagents: 'account', usage: 'graph' }[view]
 
-      return <button aria-controls="canonical-group-view-panel" aria-selected={selected} className={`inline-flex min-h-10 items-center gap-1.5 border-b-2 px-3 text-xs font-medium transition-colors ${selected ? 'border-(--accent) text-foreground' : 'border-transparent text-(--ui-text-secondary) hover:text-foreground'}`}
-        data-group-view={view} id={`canonical-group-tab-${view}`} key={view} onClick={() => onChange(view)} onKeyDown={event => {
-          const index = views.indexOf(view)
-          const nextIndex = event.key === 'ArrowRight'
-            ? (index + 1) % views.length
-            : event.key === 'ArrowLeft'
-              ? (index - 1 + views.length) % views.length
-              : event.key === 'Home'
-                ? 0
-                : event.key === 'End' ? views.length - 1 : -1
+        return <button aria-controls="canonical-group-view-panel" aria-selected={selected} className={`inline-flex min-h-10 items-center gap-1.5 border-b-2 px-3 text-xs font-medium transition-colors ${selected ? 'border-(--accent) text-foreground' : 'border-transparent text-(--ui-text-secondary) hover:text-foreground'}`}
+          data-group-view={view} id={`canonical-group-tab-${view}`} key={view} onClick={() => onChange(view)} onKeyDown={event => {
+            const index = views.indexOf(view)
+            const nextIndex = event.key === 'ArrowRight'
+              ? (index + 1) % views.length
+              : event.key === 'ArrowLeft'
+                ? (index - 1 + views.length) % views.length
+                : event.key === 'Home'
+                  ? 0
+                  : event.key === 'End' ? views.length - 1 : -1
 
-          if (nextIndex < 0) {return}
-          event.preventDefault()
-          const next = views[nextIndex]
-          onChange(next)
-          event.currentTarget.parentElement?.querySelector<HTMLButtonElement>(`button[data-group-view="${next}"]`)?.focus()
-        }} role="tab" tabIndex={selected ? 0 : -1} type="button">
-        <Codicon name={icon} />{viewLabel(view, labels)}
-      </button>
-    })}
-  </nav>
+            if (nextIndex < 0) {return}
+            event.preventDefault()
+            const next = views[nextIndex]
+            onChange(next)
+            event.currentTarget.parentElement?.querySelector<HTMLButtonElement>(`button[data-group-view="${next}"]`)?.focus()
+          }} role="tab" tabIndex={selected ? 0 : -1} type="button">
+          <Codicon name={icon} />{viewLabel(view, labels)}
+        </button>
+      })}
+    </nav>
+    {appearance && onAppearanceChange && <CanonicalGroupThemeControl appearance={appearance} members={members} onChange={onAppearanceChange} />}
+  </div>
 }
 
 interface MemberObservation {

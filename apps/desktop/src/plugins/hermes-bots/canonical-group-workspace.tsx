@@ -17,6 +17,8 @@ import { $roomMenuAction, canonicalGroupKey, endCanonicalGroup, refreshGatewayGr
 import { CanonicalGroupRoomSettingsDialog } from './canonical-group-room-settings'
 import { attemptCanonicalGroupSend, prepareCanonicalGroupSend, readCanonicalGroupSend, replaceCanonicalGroupSend, retireCanonicalGroupSend, withdrawCanonicalGroupSend } from './canonical-group-send'
 import type { PreparedCanonicalGroupSend } from './canonical-group-send'
+import { canonicalGroupBackgroundStyle, readBrowserCanonicalGroupTheme, writeBrowserCanonicalGroupTheme } from './canonical-group-theme'
+import type { CanonicalGroupTheme } from './canonical-group-theme'
 import { CanonicalGroupNicklist, CanonicalGroupToolbar, CanonicalGroupToolPanel, type CanonicalGroupView } from './canonical-group-toolbar'
 import { actCanonicalGroup, canonicalGroupProfileRoute, canonicalGroupRequest, disbandCanonicalGroup } from './canonical-groups'
 import type { CanonicalGroupBinding, CanonicalPendingAction, CanonicalRoom, CanonicalRoomContext, CanonicalRoomMember } from './canonical-groups'
@@ -253,6 +255,8 @@ function CanonicalRoomView({ binding: initialBinding, visible, onBack, onReplace
   // A dispatch is a room message, so it needs the room's own send capability, nothing more.
   const canDispatchTasks = methods?.has('groups.send') === true
   const [activeView, setActiveView] = useState<CanonicalGroupView>('chat')
+  const [appearance, setAppearance] = useState<CanonicalGroupTheme>(() => readBrowserCanonicalGroupTheme(binding))
+  useEffect(() => { writeBrowserCanonicalGroupTheme(binding, appearance) }, [appearance, binding])
   const currentView = canObserveMembers || activeView === 'chat' || activeView === 'agents' ? activeView : 'chat'
   useEffect(() => {
     if (activeView !== currentView) {setActiveView(currentView)}
@@ -931,17 +935,17 @@ function CanonicalRoomView({ binding: initialBinding, visible, onBack, onReplace
         onChanged={() => void refreshAfterChange().catch(e => setReadError(readFailure(e)))} onDetails={toggleOverview}
         onDisband={end} onManageMembers={openMembers} onRename={rename} onReplaced={onReplaced} onStop={() => void stop()}
         room={state ? { ...state.room, members: markRoomLead(state.room.members, state.context) } : undefined} startRenameRef={startRename} statuses={statuses} stopping={stopping} working={roomWorking} />
-      <CanonicalGroupToolbar active={currentView} canObserveMembers={canObserveMembers} labels={labels} onChange={setActiveView} />
+      <CanonicalGroupToolbar active={currentView} appearance={appearance} canObserveMembers={canObserveMembers} labels={labels} members={members} onAppearanceChange={setAppearance} onChange={setActiveView} />
       {currentView === 'chat' ? <>
         <CanonicalGroupNotices error={error} journalError={journalError} labels={labels}
           notice={notice ? labels[notice] : ''} onJournalReload={() => setJournalAttempt(value => value + 1)} onRefresh={() => void refresh().catch(e => setReadError(readFailure(e)))}
           readError={readError} unavailable={Boolean(state && !driver)} />
       <div className="relative flex min-h-0 flex-1 flex-col">
-        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4" data-room-transcript="" id="canonical-group-view-panel" ref={scroller} role="log">
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4" data-group-background={appearance.background} data-group-effect={appearance.effect} data-room-transcript="" id="canonical-group-view-panel" ref={scroller} role="log" style={canonicalGroupBackgroundStyle(appearance)}>
           {/* Anchored to the composer like a chat thread: a short room sits at the bottom, not the top. */}
           <div className="mx-auto flex min-h-full w-full max-w-[var(--portal-conversation-column,48rem)] flex-col justify-end gap-1.5 py-5" data-room-transcript-column="">
-            <CanonicalGroupHistory avatarFor={avatarFor} binding={binding} disabled={!visible} downloads={offersGroupMethod(methods, 'groups.attachment.download')} events={events} members={members} onReply={replyTo}
-              pause={{ busy, maxContinues: driver?.max_continues, onContinue: continueDiscussion, onStop: stop, stopping }} />
+            <CanonicalGroupHistory avatarFor={avatarFor} binding={binding} disabled={!visible} downloads={offersGroupMethod(methods, 'groups.attachment.download')} events={events} members={members} onReply={replyTo} pause={{ busy, maxContinues: driver?.max_continues, onContinue: continueDiscussion, onStop: stop, stopping }}
+              theme={appearance} />
             <CanonicalGroupTyping connectionId={binding.connectionId} labels={labels} members={members} statuses={statuses} />
             {(driver?.pending_actions || []).map(action => {
               const member = memberById.get(action.member_id)

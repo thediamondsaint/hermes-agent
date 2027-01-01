@@ -18,8 +18,9 @@ import {
   Tip,
   useI18n
 } from '@hermes/plugin-sdk'
-import { type ComponentProps, type FormEvent, type ReactNode, useLayoutEffect, useReducer, useSyncExternalStore } from 'react'
+import { type ComponentProps, type CSSProperties, type FormEvent, type ReactNode, useLayoutEffect, useReducer, useSyncExternalStore } from 'react'
 
+import type { CanonicalGroupAgentStyle } from './canonical-group-theme'
 import type { GroupReasonMessages } from './group-reason-locales'
 import { groupReasonText } from './group-reason-text'
 import { busyAt, type BusyMember, formatElapsed, isBusyStatus, type MemberStatus, type RoomCycle } from './group-room-status'
@@ -182,8 +183,9 @@ const AVATAR_COLUMN = 'w-7 shrink-0'
  *  (identical to regular chat's `.composer-human-message` with no left avatar gutter), while
  *  bots sit left-aligned with their circular orb avatar, display name, `@handle`, and bare
  *  markdown prose. */
-export function RoomMessage({ actions, author, avatar, badge, children, handle, isUser = false, timestampMs }: {
-  actions?: ReactNode; author?: ReactNode; avatar?: ReactNode; badge?: ReactNode; children: ReactNode; handle?: string; isUser?: boolean; timestampMs?: number
+export function RoomMessage({ actions, author, avatar, badge, children, handle, isUser = false, speakerAccent, speakerStyle = 'name', timestampMs }: {
+  actions?: ReactNode; author?: ReactNode; avatar?: ReactNode; badge?: ReactNode; children: ReactNode; handle?: string; isUser?: boolean
+  speakerAccent?: string; speakerStyle?: CanonicalGroupAgentStyle; timestampMs?: number
 }) {
   const { locale } = useI18n()
   const timeNode = typeof timestampMs === 'number' && Number.isFinite(timestampMs)
@@ -205,18 +207,24 @@ export function RoomMessage({ actions, author, avatar, badge, children, handle, 
   }
 
   const showHandle = Boolean(handle && typeof author === 'string' && author.trim().toLowerCase() !== handle.trim().toLowerCase() && !author.includes(`@${handle}`))
+  const stripeStyle: CSSProperties | undefined = speakerStyle === 'stripe' && speakerAccent
+    ? { borderLeft: `2px solid ${speakerAccent}`, paddingLeft: '0.75rem' }
+    : undefined
+  const bubbleStyle: CSSProperties | undefined = speakerStyle === 'bubble' && speakerAccent
+    ? { backgroundColor: `color-mix(in srgb, ${speakerAccent} 12%, var(--ui-bg-secondary))` }
+    : undefined
 
-  return <div className="group/room-message flex items-start gap-3 py-2.5" data-room-message="member">
+  return <div className="group/room-message flex items-start gap-3 py-2.5" data-room-message="member" data-room-speaker-style={speakerAccent ? speakerStyle : undefined} style={stripeStyle}>
     <div className={cn(AVATAR_COLUMN, 'mt-0.5')}>{avatar}</div>
     <div className="min-w-0 flex-1">
       <div className="flex min-h-5 items-center gap-2" data-room-message-meta="">
-        {author && <span className="truncate text-[0.8125rem] font-semibold text-foreground" data-room-speaker-name="">{author}</span>}
+        {author && <span className="truncate text-[0.8125rem] font-semibold text-foreground" data-room-speaker-name="" style={speakerAccent ? { color: speakerAccent } : undefined}>{author}</span>}
         {showHandle && <span className="shrink-0 text-xs text-(--ui-text-tertiary)" data-room-speaker-handle="">@{handle}</span>}
         {badge}
         {timeNode}
         {actions && <div className="ml-auto flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity group-hover/room-message:opacity-100 focus-within:opacity-100" data-room-message-actions="">{actions}</div>}
       </div>
-      <div className={cn(ROOM_TEXT_SCALE, 'wrap-anywhere mt-1 min-w-0 text-pretty text-[length:var(--conversation-text-font-size)] leading-(--dt-line-height) text-foreground [&_pre]:whitespace-pre-wrap')} data-selectable-text="true" dir="auto">
+      <div className={cn(ROOM_TEXT_SCALE, 'wrap-anywhere mt-1 min-w-0 text-pretty text-[length:var(--conversation-text-font-size)] leading-(--dt-line-height) text-foreground [&_pre]:whitespace-pre-wrap', bubbleStyle && 'rounded-xl px-2 py-1.5')} data-selectable-text="true" dir="auto" style={bubbleStyle}>
         {children}
       </div>
     </div>

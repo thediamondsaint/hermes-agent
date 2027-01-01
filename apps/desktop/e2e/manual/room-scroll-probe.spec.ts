@@ -3,10 +3,9 @@ import * as path from 'node:path'
 
 import { expect, test } from '@playwright/test'
 
-import { DISCOVERY_SPLASHES_SEEN, seedUiPreferences } from '../ui-preferences-seed'
-
 import { coreAppEnv, createCoreSandbox, launchCoreApp, waitForInteractive, writeProviderHome } from '../core/harness'
 import { gate, startScriptedProvider } from '../core/provider'
+import { DISCOVERY_SPLASHES_SEEN, seedUiPreferences } from '../ui-preferences-seed'
 
 // Run-by-hand probe: does the room transcript stay at its newest line while a long reply streams in?
 // It prints the log's own scroll geometry at every step, so the answer comes from the real app, not a guess.

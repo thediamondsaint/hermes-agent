@@ -24,7 +24,7 @@ import { appearanceOverviewCopy } from '../settings/appearance-overview-copy'
 
 import { CustomAccentSwatch } from './custom-accent-swatch'
 import { useFirstTimeCopy } from './first-time-copy'
-// Automatic follows the OS (`prefers-color-scheme`), the default for someone who has never picked.
+// Dark is the fresh-install default; Auto remains an explicit choice to follow the OS.
 const MODES = ['system', 'light', 'dark'] as const
 
 /**

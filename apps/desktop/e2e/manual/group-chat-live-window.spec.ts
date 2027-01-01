@@ -84,6 +84,7 @@ test('live group chat window left open for interaction', async () => {
   }))
 
   await waitForInteractive(app, page)
+  await expect(page.locator('html')).toHaveAttribute('data-hermes-mode', 'dark')
   await expect(page.getByRole('button', { name: 'New group chat', exact: true }))
     .toBeVisible({ timeout: 120_000 })
 

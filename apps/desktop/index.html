@@ -35,7 +35,15 @@
           let bg = localStorage.getItem('hermes-boot-background')
           let scheme = localStorage.getItem('hermes-boot-color-scheme')
           if (!bg) {
-            const dark = window.matchMedia('(prefers-color-scheme: dark)').matches
+            let profileModes = {}
+            try {
+              const value = JSON.parse(localStorage.getItem('hermes-desktop-profile-modes-v1') || '{}')
+              if (value && typeof value === 'object' && !Array.isArray(value)) profileModes = value
+            } catch {}
+            const profile = localStorage.getItem('hermes-desktop-active-profile-v1') || 'default'
+            const mode = profileModes[profile] || localStorage.getItem('hermes-desktop-mode-v1')
+            const dark = mode === 'dark' || (mode !== 'light' && mode !== 'dark' &&
+              (mode === 'system' ? window.matchMedia('(prefers-color-scheme: dark)').matches : true))
             bg = dark ? '#111111' : '#f7f7f7'
             scheme = dark ? 'dark' : 'light'
           }

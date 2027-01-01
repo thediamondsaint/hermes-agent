@@ -6,6 +6,8 @@ import { type CanonicalGroupAttachment, CanonicalGroupAttachments, fetchCanonica
 import { useCanonicalGroupLabels } from './canonical-group-labels'
 import { ASSIGNMENT_EVENT_KIND, CanonicalGroupAssignmentRow } from './canonical-group-lead'
 import { CanonicalGroupContinuedRow, CanonicalGroupPausedRow, type CanonicalGroupPausedRowProps, CanonicalGroupRoutedRow, CONTINUED_EVENT_KIND, isBoundedActivity, pausedDiscussions, ROUTED_EVENT_KIND } from './canonical-group-routed'
+import { canonicalGroupAccent, canonicalGroupAgentStyle, defaultCanonicalGroupTheme } from './canonical-group-theme'
+import type { CanonicalGroupTheme } from './canonical-group-theme'
 import type { CanonicalGroupBinding, CanonicalRoomMember } from './canonical-groups'
 import { groupMentionText } from './group-mention-text'
 import type { GroupReasonMessages } from './group-reason-locales'
@@ -59,6 +61,7 @@ interface CanonicalGroupHistoryProps {
   binding: CanonicalGroupBinding
   events: CanonicalGroupEvent[]
   members?: CanonicalRoomMember[]
+  theme?: CanonicalGroupTheme
   disabled?: boolean
   /** Whether the room gateway offers file downloads and inline previews. */
   downloads?: boolean
@@ -205,7 +208,7 @@ function ImagePreview({ binding, eventId, attachment, disabled }: {
   return previewable ? <div ref={box}>{src && <img alt={attachment.name} className="max-h-64 max-w-full rounded object-contain" src={src} />}</div> : null
 }
 
-export function CanonicalGroupHistory({ avatarFor, binding, events, members = [], disabled = false, downloads = true, onReply, pause }: CanonicalGroupHistoryProps) {
+export function CanonicalGroupHistory({ avatarFor, binding, events, members = [], theme = defaultCanonicalGroupTheme, disabled = false, downloads = true, onReply, pause }: CanonicalGroupHistoryProps) {
   const labels = useCanonicalGroupLabels()
   const b = botsText()
   const historical = events.flatMap(event => event.kind === 'room.members_changed' && Array.isArray(event.payload.previous_members)
@@ -258,13 +261,13 @@ export function CanonicalGroupHistory({ avatarFor, binding, events, members = []
         : event.kind === CONTINUED_EVENT_KIND ? <CanonicalGroupContinuedRow />
           : pause && pauses && isBoundedActivity(event)
             ? <CanonicalGroupPausedRow busy={pause.busy} event={event} onContinue={pause.onContinue} onStop={pause.onStop} paused={pauses.get(event.seq) ?? { count: 0, actionable: false }} stopping={pause.stopping} />
-            : <HistoryRow avatarFor={avatarFor} binding={binding} decorateText={mentionText} disabled={disabled || !downloads} event={event} notices={notices} onReply={onReply} roster={roster} tools={event.event_id ? toolRecords?.get(event.event_id) : undefined} />}
+            : <HistoryRow avatarFor={avatarFor} binding={binding} decorateText={mentionText} disabled={disabled || !downloads} event={event} members={attributedMembers} notices={notices} onReply={onReply} roster={roster} theme={theme} tools={event.event_id ? toolRecords?.get(event.event_id) : undefined} />}
     {handoffsAfter.get(event.seq)?.map(handoff =>
       <RoomActivityRow key={`handoff:${event.seq}:${handoff.to}`}>{fill(labels.handoff, { from: nameOf(handoff.from), to: nameOf(handoff.to) })}</RoomActivityRow>)}
   </Fragment>)}</>
 }
 
-interface HistoryRowProps extends Pick<CanonicalGroupHistoryProps, 'avatarFor' | 'binding' | 'onReply'> {
+interface HistoryRowProps extends Pick<CanonicalGroupHistoryProps, 'avatarFor' | 'binding' | 'members' | 'onReply' | 'theme'> {
   decorateText?: (children: ReactNode) => ReactNode
   disabled: boolean
   event: CanonicalGroupEvent
@@ -274,7 +277,7 @@ interface HistoryRowProps extends Pick<CanonicalGroupHistoryProps, 'avatarFor' |
   tools?: RecordedTools
 }
 
-function HistoryRow({ avatarFor, binding, decorateText, disabled, event, notices, onReply, roster, tools }: HistoryRowProps) {
+function HistoryRow({ avatarFor, binding, decorateText, disabled, event, members = [], notices, onReply, roster, theme = defaultCanonicalGroupTheme, tools }: HistoryRowProps) {
   const labels = useCanonicalGroupLabels()
 
   if (event.kind === 'room.members_changed') {
@@ -311,12 +314,12 @@ function HistoryRow({ avatarFor, binding, decorateText, disabled, event, notices
     </RoomNoticeRow>
   }
 
-  return <MessageRow author={author} avatarFor={avatarFor} binding={binding} decorateText={decorateText} disabled={disabled} event={event} member={member} memberId={memberId} onReply={onReply} tools={tools} />
+  return <MessageRow author={author} avatarFor={avatarFor} binding={binding} decorateText={decorateText} disabled={disabled} event={event} member={member} memberId={memberId} members={members} onReply={onReply} theme={theme} tools={tools} />
 }
 
 const MESSAGE_KINDS = new Set(['message', 'message.user', 'message.member'])
 
-function MessageRow({ author, avatarFor, binding, decorateText, disabled, event, member, memberId, onReply, tools }: Omit<HistoryRowProps, 'notices' | 'roster'> & {
+function MessageRow({ author, avatarFor, binding, decorateText, disabled, event, member, memberId, members = [], onReply, theme = defaultCanonicalGroupTheme, tools }: Omit<HistoryRowProps, 'notices' | 'roster'> & {
   author?: string; member?: CanonicalRoomMember; memberId?: string
 }) {
   const labels = useCanonicalGroupLabels()
@@ -324,13 +327,15 @@ function MessageRow({ author, avatarFor, binding, decorateText, disabled, event,
   const text = event.payload.text || event.payload.content || ''
   const canReply = !!onReply && !!text && (!!member || typeof event.payload.thread_id === 'string')
   const face = isUser ? undefined : avatarFor?.(member?.profile || member?.handle || memberId || author || 'bot', ROOM_AVATAR_SIZE, member)
+  const speakerAccent = !isUser && memberId ? canonicalGroupAccent(memberId, members, theme.agentColors) : undefined
+  const speakerStyle = !isUser && memberId ? canonicalGroupAgentStyle(memberId, theme.agentStyles) : undefined
 
   const badge = isScheduledPost(event)
     ? <span className="shrink-0 rounded bg-(--ui-surface-2) px-1 text-[length:calc(0.625rem*var(--conversation-meta-scale,1))] text-(--ui-text-secondary)">{labels.scheduledPost}</span>
     : undefined
 
   return <RoomMessage actions={canReply ? <ReplyAction author={author ?? ''} event={event} member={isUser ? undefined : member} onReply={onReply!} text={text} /> : undefined}
-    author={author} avatar={face} badge={badge} handle={isUser ? undefined : member?.handle} isUser={isUser} timestampMs={eventTimeMs(event.created_at)}>
+    author={author} avatar={face} badge={badge} handle={isUser ? undefined : member?.handle} isUser={isUser} speakerAccent={speakerAccent} speakerStyle={speakerStyle} timestampMs={eventTimeMs(event.created_at)}>
     {!isUser && !!tools?.records.length && ToolRecordRows && <ToolRecordRows id={`${binding.roomId}:${event.event_id}`} omitted={tools.omitted} records={tools.records} />}
     <EventBody decorateText={decorateText} event={event} labels={labels} />
     <EventFiles binding={binding} disabled={disabled} event={event} />

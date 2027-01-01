@@ -34,6 +34,17 @@ describe('ThemeProvider ← backend skin sync', () => {
 
   afterEach(cleanup)
 
+  it('starts in dark mode when no appearance mode has been saved', () => {
+    render(
+      <ThemeProvider>
+        <div />
+      </ThemeProvider>
+    )
+
+    expect(window.document.documentElement.dataset.hermesMode).toBe('dark')
+    expect(window.document.documentElement.classList.contains('dark')).toBe(true)
+  })
+
   it('repaints an in-place edit of the ACTIVE skin (same name, new palette)', () => {
     render(
       <ThemeProvider>

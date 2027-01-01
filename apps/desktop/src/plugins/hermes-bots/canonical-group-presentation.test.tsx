@@ -41,6 +41,7 @@ import { setToolViewMode } from '@/store/tool-view'
 
 import { CanonicalGroupHistory } from './canonical-group-history'
 import type { CanonicalGroupEvent } from './canonical-group-history'
+import { defaultCanonicalGroupTheme } from './canonical-group-theme'
 
 const binding = { connectionId: 'local', profile: 'reviewer', roomId: 'room-one' }
 
@@ -179,6 +180,33 @@ it('shows a bot with its avatar, name and @handle, and the user without an avata
   expect(botRow.querySelector('[data-avatar="ops:28"]')).not.toBeNull()
   expect(botRow.textContent).toContain('Ops Bot')
   expect(botRow.textContent).toContain('@ops')
+})
+
+it('styles each agent message from the room theme while leaving the human message untouched', () => {
+  const members = [
+    { member_id: 'm1', profile: 'ops', handle: 'ops', display_name: 'Ops Bot' },
+    { member_id: 'm2', profile: 'review', handle: 'review', display_name: 'Review Bot' }
+  ]
+  const events: CanonicalGroupEvent[] = [
+    { seq: 1, kind: 'message.member', actor: { kind: 'member', id: 'm1' }, payload: { text: 'First' } },
+    { seq: 2, kind: 'message.member', actor: { kind: 'member', id: 'm2' }, payload: { text: 'Second' } },
+    { seq: 3, kind: 'message.user', actor: { kind: 'user', id: 'desktop' }, payload: { text: 'Mine' } }
+  ]
+  const theme = {
+    ...defaultCanonicalGroupTheme,
+    agentColors: { m1: 'rose' as const, m2: 'teal' as const },
+    agentStyles: { m1: 'stripe' as const, m2: 'bubble' as const }
+  }
+  const { container } = render(<CanonicalGroupHistory binding={binding} events={events} members={members} theme={theme} />)
+  const [first, second, human] = [...container.querySelectorAll<HTMLElement>('[data-room-message]')]
+
+  expect(first.dataset.roomSpeakerStyle).toBe('stripe')
+  expect(first.style.borderLeft).toContain('251, 113, 133')
+  expect(first.querySelector('[data-room-speaker-name]')?.getAttribute('style')).toContain('251, 113, 133')
+  expect(second.dataset.roomSpeakerStyle).toBe('bubble')
+  expect(second.querySelector('[data-selectable-text]')?.getAttribute('style')).toContain('color-mix')
+  expect(human.dataset.roomSpeakerStyle).toBeUndefined()
+  expect(human.querySelector('[data-room-speaker-name]')).toBeNull()
 })
 
 describe('a reply\'s tool record', () => {

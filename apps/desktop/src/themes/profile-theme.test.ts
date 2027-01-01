@@ -26,7 +26,7 @@ const cases = [
     b: 'catppuccin',
     junk: 'nope'
   },
-  { name: 'mode', pref: modePref as unknown as Pref, fallback: 'system', a: 'dark', b: 'light', junk: 'dusk' }
+  { name: 'mode', pref: modePref as unknown as Pref, fallback: 'dark', a: 'dark', b: 'light', junk: 'dusk' }
 ]
 
 describe.each(cases)('per-profile $name', ({ pref, fallback, a, b, junk }) => {
@@ -68,5 +68,10 @@ describe('named-profile appearance seeds the global fallback (#101216)', () => {
   it('promotes a unanimous pre-existing per-profile mode into the empty global slot', () => {
     window.localStorage.setItem('hermes-desktop-profile-modes-v1', JSON.stringify({ forge: 'dark' }))
     expect(modePref.resolve('atlas')).toBe('dark')
+  })
+
+  it('keeps an explicit Auto choice instead of replacing it with the dark default', () => {
+    modePref.assign('default', 'system')
+    expect(modePref.resolve('default')).toBe('system')
   })
 })
